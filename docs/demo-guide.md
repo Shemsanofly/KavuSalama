@@ -1,0 +1,56 @@
+# Competition demonstration guide (≈ 8 minutes)
+
+All accounts and data in the demo are **fictional**, and device data comes from the
+**simulator** (shown as *Majaribio / Simulated* in the app). Say so explicitly to the judges.
+
+## Before the demo
+
+```bash
+docker compose up -d --build
+```
+
+```bash
+KS_DEMO_PASSWORD='Choose-a-demo-pass1' ./scripts/demo.sh --live
+```
+
+This creates: administrator, two farmers, one agricultural officer; simulator devices
+SIM-001 (drying batch), SIM-002 (stored batch in a humid store), SIM-003 (freshly harvested
+wet grain, second farmer); 36 h of history; live readings every 60 s. Open
+<http://localhost:8080> on a laptop and on a phone (same network, or the deployed URL).
+
+## Script
+
+1. **Problem (30 s).** Smallholders need dependable moisture information before storage and
+   during storage. KavuSalama measures and advises; it does not test for aflatoxins.
+2. **Farmer login in Kiswahili (30 s).** Sign in as `demo-farmer@example.com`. Point out the
+   language switch (SW/EN) and phone-number login support.
+3. **Dashboard (1 min).** Totals, active warnings, devices online, moisture trend with the
+   dashed 13.5 % criterion line, the per-batch status ladder (never "safe"), the
+   simulated-data notice.
+4. **Monitoring (1 min).** Select the drying batch: moisture history falling towards the
+   criterion; temperature and humidity as separate charts; continuous vs periodic vs manual
+   vs simulated markers; last measurement / last sync; auto-refresh.
+5. **Warning workflow (1.5 min).** Alerts → open *"Unyevu wa hewa uko juu kwa muda mrefu"*
+   (humidity above 70 % for >12 h). Show explanation, recommended action, triggering
+   measurement, rule version. Record a corrective action and press **Nimeona**
+   (acknowledge).
+6. **Manual measurement (1 min).** On a batch, *Ongeza kipimo* → 16.2 % with a calibrated
+   meter → immediate evaluation: "Endelea kukausha…". Then 13.1 % → "criterion met — one
+   measurement only; check other storage requirements".
+7. **Offline (1 min).** On the phone, switch on airplane mode: banner appears, cached data is
+   labelled with its save time. Register a batch → *waiting to send*. Switch airplane mode
+   off → it syncs automatically (or press *Tuma sasa*).
+8. **Officer + report (1 min).** Sign in as `demo-officer@example.com`: only the shared batch
+   is visible; add an inspection note. Reports → CSV export and print layout with the
+   criteria source and disclaimer.
+9. **Admin + Huawei Cloud (1 min).** `demo-admin@example.com`: Devices (register → key shown
+   once), Crop criteria (source citation, *not validated* flag, versioning), audit log.
+   Explain the IoTDA path (ESP32 → IoTDA MQTT → data forwarding with token signature → API)
+   and its status: implemented against the documentation, awaiting credentials for live
+   verification.
+
+## Fallbacks
+
+* No network at the venue: the local Docker stack runs entirely offline.
+* Simulator not sending: `docker compose exec api python /simulator/kavusalama_sim.py --config /tmp/sim-devices.json --once -v`
+* Trigger offline/stale checks immediately: Admin → Crop criteria → *Run device checks now*.

@@ -150,8 +150,11 @@ def run(args) -> int:
         else:
             devices = [d for d in devices if d["device_id"] == args.device]
     if not devices or not api:
-        print("No devices configured. Run `python -m app.cli seed-demo --write-sim-config ...`"
-              " in services/api, or pass --device/--key/--api.", file=sys.stderr)
+        print(
+            "No devices configured. Run `python -m app.cli seed-demo --write-sim-config ...`"
+            " in services/api, or pass --device/--key/--api.",
+            file=sys.stderr,
+        )
         return 2
 
     now = datetime.now(UTC).replace(microsecond=0)
@@ -202,11 +205,19 @@ def main() -> int:
     p.add_argument("--device", help="Only simulate this device code")
     p.add_argument("--key", help="Device API key (with --device, instead of --config)")
     p.add_argument("--scenario", choices=SCENARIOS, help="Override the scenario for all devices")
-    p.add_argument("--backfill-hours", type=float, default=0,
-                   help="Send historical readings for the last N hours first")
+    p.add_argument(
+        "--backfill-hours",
+        type=float,
+        default=0,
+        help="Send historical readings for the last N hours first",
+    )
     p.add_argument("--backfill-step-minutes", type=int, default=30)
-    p.add_argument("--moisture-every", type=int, default=4,
-                   help="Include a grain moisture sample every N readings (periodic sampling)")
+    p.add_argument(
+        "--moisture-every",
+        type=int,
+        default=4,
+        help="Include a grain moisture sample every N readings (periodic sampling)",
+    )
     p.add_argument("--live", action="store_true", help="Keep sending in real time")
     p.add_argument("--once", action="store_true", help="Send a single current reading")
     p.add_argument("--interval", type=float, default=15, help="Seconds between live readings")

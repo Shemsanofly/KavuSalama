@@ -127,8 +127,10 @@ test("batch created offline is queued and synchronised on reconnect", async ({ p
   await expect(page.getByTestId("sync-indicator").first()).toContainText("Nje ya mtandao");
   await page.getByLabel("Mahali pa kuhifadhi").fill("Ghala bila mtandao");
   await page.getByRole("button", { name: "Sajili kundi" }).click();
-  await expect(page.getByText("Imehifadhiwa kwenye kifaa", { exact: false })).toBeVisible();
+  // Durable signals (the toast may vanish when the offline navigation reloads the page).
   await expect(page.getByTestId("sync-indicator").first()).toContainText("1");
+  await page.goto("/batches").catch(() => undefined); // served from the service worker cache
+  await expect(page.getByTestId("queued-batches")).toContainText("Ghala bila mtandao");
 
   await context.setOffline(false);
   await page.goto("/batches");

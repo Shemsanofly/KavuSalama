@@ -35,3 +35,6 @@ firmware/esp32/.pio/
 .idea/
 .vscode/
 apps/web/test-results/
+!services/api/.env.docker
+backups/
+infrastructure/certs/

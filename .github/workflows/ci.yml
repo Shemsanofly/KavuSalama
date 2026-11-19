@@ -1,0 +1,100 @@
+name: CI
+
+on:
+  push:
+    branches: [main, "claude/**"]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  api:
+    name: API (pytest + ruff)
+    runs-on: ubuntu-24.04
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: kavusalama
+          POSTGRES_PASSWORD: kavusalama_dev
+          POSTGRES_DB: kavusalama_test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U kavusalama" --health-interval 5s --health-timeout 3s --health-retries 20
+    defaults:
+      run:
+        working-directory: services/api
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - run: uv venv .venv --python 3.12 && uv pip install -r pyproject.toml --group dev
+      - run: .venv/bin/ruff check app tests && .venv/bin/ruff format --check app tests
+      - run: .venv/bin/pytest --cov=app --cov-report=term
+        env:
+          KS_TEST_DATABASE_URL: postgresql+psycopg://kavusalama:kavusalama_dev@localhost:5432/kavusalama_test
+
+  web:
+    name: Web (lint, typecheck, vitest, build)
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: apps/web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with: { version: 10.28.0 }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: pnpm, cache-dependency-path: apps/web/pnpm-lock.yaml }
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm lint
+      - run: pnpm typecheck
+      - run: pnpm test
+      - run: pnpm build
+        env: { NEXT_TELEMETRY_DISABLED: "1" }
+
+  e2e:
+    name: End-to-end (Playwright)
+    needs: [api, web]
+    runs-on: ubuntu-24.04
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: kavusalama
+          POSTGRES_PASSWORD: kavusalama_dev
+          POSTGRES_DB: kavusalama
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U kavusalama" --health-interval 5s --health-timeout 3s --health-retries 20
+    env:
+      KS_DATABASE_URL: postgresql+psycopg://kavusalama:kavusalama_dev@localhost:5432/kavusalama
+      KS_RATE_LIMIT_AUTH_PER_MINUTE: "300"
+      KS_DEMO_PASSWORD: Demo-kavu-2026
+      NEXT_TELEMETRY_DISABLED: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - uses: pnpm/action-setup@v4
+        with: { version: 10.28.0 }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: pnpm, cache-dependency-path: apps/web/pnpm-lock.yaml }
+      - name: Start API
+        working-directory: services/api
+        run: |
+          uv venv .venv --python 3.12 && uv pip install -r pyproject.toml
+          .venv/bin/alembic upgrade head
+          .venv/bin/python -m app.cli seed-demo
+          nohup .venv/bin/uvicorn app.main:app --port 8000 > api.log 2>&1 &
+      - name: Build and start web
+        working-directory: apps/web
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm build
+          nohup pnpm start > web.log 2>&1 &
+          npx playwright install --with-deps chromium
+          npx wait-on -t 60000 http://localhost:3000/login http://localhost:8000/health
+      - name: Playwright
+        working-directory: apps/web
+        run: pnpm e2e

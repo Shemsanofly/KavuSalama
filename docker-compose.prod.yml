@@ -1,0 +1,42 @@
+# Production overrides for Huawei Cloud ECS:
+#   docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
+# Requires services/api/.env.production and TLS certificates in infrastructure/certs/.
+# To use Huawei Cloud RDS for PostgreSQL instead of the bundled db, set KS_DATABASE_URL in
+# .env.production to the RDS endpoint and run with `--scale db=0`.
+services:
+  db:
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}
+    ports: []
+
+  api:
+    env_file: [services/api/.env.production]
+    environment:
+      KS_DATABASE_URL: ${KS_DATABASE_URL:-postgresql+psycopg://kavusalama:${POSTGRES_PASSWORD}@db:5432/kavusalama}
+      KS_FORWARDED_ALLOW_IPS: "*"
+    volumes: !reset []
+    logging: &logging
+      driver: json-file
+      options: { max-size: "20m", max-file: "5" }
+
+  web:
+    logging: *logging
+
+  nginx:
+    ports: ["80:80", "443:443"]
+    volumes:
+      - ./infrastructure/docker/nginx/nginx.tls.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./infrastructure/certs:/etc/nginx/certs:ro
+    logging: *logging
+
+  backup:
+    image: postgres:16-alpine
+    environment:
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      BACKUP_KEEP_DAYS: "14"
+    volumes:
+      - ./backups:/backups
+      - ./scripts/backup-db.sh:/backup-db.sh:ro
+    entrypoint: ["/bin/sh", "-c", "while true; do /bin/sh /backup-db.sh; sleep 86400; done"]
+    depends_on: [db]
+    restart: unless-stopped
