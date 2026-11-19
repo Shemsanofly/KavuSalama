@@ -21,7 +21,7 @@ test-results/
 .env
 .env.*
 !.env.example
-!*.env.example
+!*.example
 simulator/.sim-devices.json
 *.pem
 *.key
