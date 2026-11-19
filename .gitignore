@@ -1,0 +1,36 @@
+# Python
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Node / Next.js
+node_modules/
+.next/
+out/
+coverage/
+*.tsbuildinfo
+next-env.d.ts
+playwright-report/
+test-results/
+
+# Environment & secrets
+.env
+.env.*
+!.env.example
+!*.env.example
+simulator/.sim-devices.json
+*.pem
+*.key
+
+# Firmware
+firmware/esp32/**/secrets.h
+firmware/esp32/.pio/
+
+# OS / editors
+.DS_Store
+.idea/
+.vscode/
