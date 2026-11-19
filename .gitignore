@@ -34,3 +34,4 @@ firmware/esp32/.pio/
 .DS_Store
 .idea/
 .vscode/
+apps/web/test-results/
