@@ -24,7 +24,7 @@ export function SyncIndicator({ className }: { className?: string }) {
         type="button"
         onClick={() => setOpen(true)}
         className={cn(
-          "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-semibold cursor-pointer",
+          "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-semibold whitespace-nowrap cursor-pointer",
           online ? "border-primary/25 bg-primary-soft text-primary-dark" : "border-warning/40 bg-warning-soft text-warning-ink",
           className,
         )}

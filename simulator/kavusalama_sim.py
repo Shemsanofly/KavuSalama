@@ -161,7 +161,9 @@ def run(args) -> int:
     sims = []
     for d in devices:
         scenario = args.scenario or DEFAULT_SCENARIOS.get(d["device_id"], "drying")
-        start = now - timedelta(hours=args.backfill_hours)
+        # The scenario timeline is anchored independently of the backfill window, so a later
+        # --live/--once run continues the same curve instead of restarting it at "now".
+        start = now - timedelta(hours=max(args.scenario_age_hours, args.backfill_hours))
         sims.append((d, Scenario(scenario, d["device_id"], start, args.seed)))
         print(f"[{d['device_id']}] scenario={scenario} (SIMULATED DATA)")
 
@@ -174,7 +176,7 @@ def run(args) -> int:
     if args.backfill_hours > 0:
         step_td = timedelta(minutes=args.backfill_step_minutes)
         for d, sc in sims:
-            t, step = sc.start, 0
+            t, step = now - timedelta(hours=args.backfill_hours), 0
             while t <= now:
                 send(d, sc, t, step)
                 t += step_td
@@ -212,6 +214,12 @@ def main() -> int:
         help="Send historical readings for the last N hours first",
     )
     p.add_argument("--backfill-step-minutes", type=int, default=30)
+    p.add_argument(
+        "--scenario-age-hours",
+        type=float,
+        default=48,
+        help="How long ago each scenario began (keeps separate runs on one continuous curve)",
+    )
     p.add_argument(
         "--moisture-every",
         type=int,

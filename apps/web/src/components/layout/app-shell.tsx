@@ -140,7 +140,7 @@ function SidebarContent({ onNavigate, alertCount }: { onNavigate?: () => void; a
         )}
       </nav>
       <div className="space-y-3 border-t border-line p-4">
-        <div className="flex items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <LanguageSwitch />
           <SyncIndicator />
         </div>

@@ -74,7 +74,7 @@ function BatchCard({ batch }: { batch: Batch }) {
 }
 
 export default function BatchesPage() {
-  const { t, tx } = useI18n();
+  const { t, tx, lang } = useI18n();
   const { user } = useSession();
   const { items: outbox } = useSync();
   const [status, setStatus] = useState<BatchStatus | "">("");
@@ -143,7 +143,7 @@ export default function BatchesPage() {
                 </Badge>
               </div>
               <p className="text-xs text-ink-subtle">
-                {t("batches.harvestDate")}: {String(item.body.harvest_date)}
+                {t("batches.harvestDate")}: {formatDate(String(item.body.harvest_date), lang)}
               </p>
               {item.lastError && item.status !== "pending" && <p className="text-xs text-danger">{item.lastError}</p>}
               <ManualMeasurementDialog batchId={item.id} dependsOn={item.id} />

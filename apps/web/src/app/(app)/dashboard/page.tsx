@@ -22,7 +22,6 @@ import {
   StatCard,
 } from "@/components/common/states";
 import {
-  ConnectionBadge,
   FreshnessIndicator,
   MonitoringStatusBadge,
   SeverityBadge,
@@ -219,9 +218,7 @@ export default function DashboardPage() {
                       <TH>{t("batches.code")}</TH>
                       <TH>{t("common.status")}</TH>
                       <TH>{t("measure.grainMoisture")}</TH>
-                      <TH>{t("measure.temperature")}</TH>
-                      <TH>{t("measure.humidity")}</TH>
-                      <TH>{t("batches.device")}</TH>
+                      <TH>{t("measure.environment")}</TH>
                     </TR>
                   </THead>
                   <TBody>
@@ -254,20 +251,12 @@ export default function DashboardPage() {
                             />
                           </span>
                         </TD>
-                        <TD className="tabular">
+                        <TD className="tabular whitespace-nowrap">
                           {formatTemp(b.latest?.temperature_c)}
-                        </TD>
-                        <TD className="tabular">
-                          {formatPct(b.latest?.relative_humidity_pct, 0)}
-                        </TD>
-                        <TD>
-                          {b.device ? (
-                            <ConnectionBadge
-                              status={b.device.connection_status}
-                            />
-                          ) : (
-                            "—"
-                          )}
+                          <span className="block text-xs text-ink-muted">
+                            {t("measure.humidity")}{" "}
+                            {formatPct(b.latest?.relative_humidity_pct, 0)}
+                          </span>
                         </TD>
                       </TR>
                     ))}
