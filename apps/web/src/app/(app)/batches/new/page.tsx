@@ -3,7 +3,7 @@
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 
-import { PageHeader } from "@/components/common/states";
+import { BackLink, PageHeader } from "@/components/common/states";
 import { Callout } from "@/components/ui/callout";
 import { Card, CardContent } from "@/components/ui/card";
 import { BatchForm } from "@/features/batches/batch-form";
@@ -20,6 +20,7 @@ export default function NewBatchPage() {
 
   return (
     <div className="mx-auto max-w-2xl">
+      <BackLink href="/batches" label={t("nav.batches")} />
       <PageHeader title={t("batches.newTitle")} />
       {!online && <Callout tone="warning" className="mb-4">{t("offline.banner")}</Callout>}
       <Card>

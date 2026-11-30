@@ -8,6 +8,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 
 import {
+  BackLink,
   CachedDataNotice,
   DefinitionList,
   EmptyState,
@@ -336,6 +337,7 @@ export default function BatchDetailPage() {
 
   return (
     <>
+      <BackLink href="/batches" label={t("nav.batches")} />
       <PageHeader
         title={batch.batch_code}
         description={batch.storage_location}

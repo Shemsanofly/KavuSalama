@@ -40,7 +40,7 @@ function BatchCard({ batch }: { batch: Batch }) {
           </div>
           <BatchStatusBadge status={batch.status} />
         </div>
-        <MonitoringStatusBadge status={batch.monitoring_status} />
+        <MonitoringStatusBadge status={batch.monitoring_status} withHint />
         <dl className="grid grid-cols-3 gap-2 rounded-md bg-neutral-soft/60 p-2 text-center">
           <div>
             <dt className="text-[11px] text-ink-subtle">{t("measure.grainMoisture")}</dt>

@@ -1,6 +1,6 @@
 "use client";
 
-import { AlertCircle, DatabaseZap, Inbox, RefreshCw } from "lucide-react";
+import { AlertCircle, ArrowLeft, DatabaseZap, Inbox, RefreshCw } from "lucide-react";
 import Link from "next/link";
 
 import { Button } from "@/components/ui/button";
@@ -156,5 +156,18 @@ export function DefinitionList({ items }: { items: { label: string; value: React
         </div>
       ))}
     </dl>
+  );
+}
+
+/** Small "back to …" link shown above detail page headers. */
+export function BackLink({ href, label }: { href: string; label: string }) {
+  return (
+    <Link
+      href={href}
+      className="no-print mb-2 inline-flex items-center gap-1.5 rounded-md text-sm font-medium text-ink-muted hover:text-primary-dark"
+    >
+      <ArrowLeft className="size-4" aria-hidden />
+      {label}
+    </Link>
   );
 }

@@ -39,6 +39,7 @@ import {
 } from "@/components/ui/card";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
 import { useCriteria } from "@/features/batches/hooks";
+import { AttentionPanel } from "@/features/dashboard/attention-panel";
 import { MultiBatchMoistureChart } from "@/features/monitoring/charts";
 import type { Dashboard, MonitoringStatus } from "@/lib/api/types";
 import { formatPct, formatTemp, relativeTime } from "@/lib/format";
@@ -46,6 +47,16 @@ import { useI18n } from "@/lib/i18n";
 import { useCachedQuery } from "@/lib/queries";
 import { useSession } from "@/lib/session";
 import { num } from "@/lib/utils";
+
+/** Time-of-day greeting in East Africa Time. */
+function greetingKey(): "dashboard.greetMorning" | "dashboard.greetAfternoon" | "dashboard.greetEvening" {
+  const hour = Number(
+    new Intl.DateTimeFormat("en-GB", { hour: "numeric", hourCycle: "h23", timeZone: "Africa/Dar_es_Salaam" }).format(new Date()),
+  );
+  if (hour < 12) return "dashboard.greetMorning";
+  if (hour < 17) return "dashboard.greetAfternoon";
+  return "dashboard.greetEvening";
+}
 
 const STATUS_ORDER: MonitoringStatus[] = [
   "DEVICE_OFFLINE",
@@ -84,7 +95,7 @@ export default function DashboardPage() {
   return (
     <>
       <PageHeader
-        title={t("dashboard.greeting", {
+        title={t(greetingKey(), {
           name: user?.full_name.split(" ")[0] ?? "",
         })}
         description={t("dashboard.subtitle")}
@@ -102,6 +113,7 @@ export default function DashboardPage() {
       <div className="space-y-4">
         <CachedDataNotice cachedAt={cachedAt} />
         {hasSimulated && <Callout tone="sim">{t("sim.notice")}</Callout>}
+        {data.batches.total > 0 && <AttentionPanel />}
 
         <section
           className="grid grid-cols-2 gap-3 lg:grid-cols-5"
@@ -276,8 +288,8 @@ export default function DashboardPage() {
                       {t("dashboard.noActivity")}
                     </p>
                   ) : (
-                    <ol className="max-h-[28rem] space-y-3 overflow-y-auto pr-1">
-                      {data.recent_activity.map((a, i) => (
+                    <ol className="space-y-3">
+                      {data.recent_activity.slice(0, 6).map((a, i) => (
                         <li key={i} className="flex gap-3 text-sm">
                           <span
                             className={`mt-1.5 size-2 shrink-0 rounded-full ${a.type === "alert" ? "bg-danger" : "bg-primary"}`}

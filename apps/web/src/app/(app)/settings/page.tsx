@@ -11,6 +11,8 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { PasswordInput } from "@/components/ui/password-input";
+import { PasswordStrength } from "@/features/auth/password-strength";
 import { passwordSchema } from "@/features/auth/register-form";
 import { api, ApiError } from "@/lib/api/client";
 import type { Lang, User } from "@/lib/api/types";
@@ -210,11 +212,12 @@ export default function SettingsPage() {
                 }}
               >
                 <Field id="current" label={t("settings.currentPassword")}>
-                  <Input type="password" autoComplete="current-password" value={pw.current} onChange={(e) => setPw({ ...pw, current: e.target.value })} required />
+                  <PasswordInput autoComplete="current-password" value={pw.current} onChange={(e) => setPw({ ...pw, current: e.target.value })} required />
                 </Field>
-                <Field id="next" label={t("auth.newPassword")} hint={t("auth.passwordHint")}>
-                  <Input type="password" autoComplete="new-password" value={pw.next} onChange={(e) => setPw({ ...pw, next: e.target.value })} required />
+                <Field id="next" label={t("auth.newPassword")}>
+                  <PasswordInput autoComplete="new-password" value={pw.next} onChange={(e) => setPw({ ...pw, next: e.target.value })} required />
                 </Field>
+                <PasswordStrength password={pw.next} />
                 <Button type="submit" variant="outline" loading={changePw.isPending}>
                   {t("settings.changePassword")}
                 </Button>

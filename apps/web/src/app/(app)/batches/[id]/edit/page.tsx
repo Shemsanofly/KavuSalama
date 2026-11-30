@@ -3,7 +3,7 @@
 import { useParams, useRouter } from "next/navigation";
 import { toast } from "sonner";
 
-import { ErrorState, LoadingBlock, PageHeader } from "@/components/common/states";
+import { BackLink, ErrorState, LoadingBlock, PageHeader } from "@/components/common/states";
 import { Card, CardContent } from "@/components/ui/card";
 import { BatchForm } from "@/features/batches/batch-form";
 import { useBatch, useUpdateBatch } from "@/features/batches/hooks";
@@ -24,6 +24,7 @@ export default function EditBatchPage() {
 
   return (
     <div className="mx-auto max-w-2xl">
+      <BackLink href={`/batches/${id}`} label={batch.batch_code} />
       <PageHeader title={t("batches.editTitle", { code: batch.batch_code })} />
       <Card>
         <CardContent className="pt-5 sm:pt-5">

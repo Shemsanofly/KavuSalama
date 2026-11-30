@@ -34,8 +34,9 @@ async function registerFarmer(): Promise<{ email: string; id: string }> {
 
 async function login(page: Page, email: string) {
   await page.goto("/login");
-  await page.getByLabel("Barua pepe au namba ya simu").fill(email);
-  await page.getByLabel("Nenosiri").fill(PASSWORD);
+  await page.getByRole("radio", { name: "Barua pepe" }).click();
+  await page.getByLabel("Barua pepe", { exact: true }).fill(email);
+  await page.getByLabel("Nenosiri", { exact: true }).fill(PASSWORD);
   await page.getByRole("button", { name: "Ingia" }).click();
   await expect(page).toHaveURL(/\/dashboard/);
 }
@@ -157,4 +158,38 @@ test("farmer cannot open another farmer's batch @mobile", async ({ page }) => {
   await login(page, intruder.email);
   await page.goto(`/batches/${batchId}`);
   await expect(page.getByRole("alert").filter({ hasText: "Haikupatikana au huna ruhusa" })).toBeVisible();
+});
+
+test("new farmer registers through the two-step form @mobile", async ({ page }) => {
+  const phone = `07${String(Date.now()).slice(-8)}`;
+  await page.goto("/register");
+  await expect(page.getByText("Hatua 1 kati ya 2")).toBeVisible();
+  await page.getByLabel("Jina kamili").fill("Mkulima Mpya (fictional)");
+  await page.getByLabel("Namba ya simu").fill(phone);
+  await page.getByLabel(/^Mkoa/).selectOption("Morogoro");
+  await page.getByRole("button", { name: "Endelea" }).click();
+
+  const password = page.getByLabel("Nenosiri", { exact: true });
+  await password.fill("Mahindi2026");
+  // Eye toggle reveals and hides the password.
+  await expect(password).toHaveAttribute("type", "password");
+  await page.getByRole("button", { name: "Onyesha nenosiri" }).first().click();
+  await expect(password).toHaveAttribute("type", "text");
+  await page.getByRole("button", { name: "Ficha nenosiri" }).first().click();
+  await expect(password).toHaveAttribute("type", "password");
+
+  await page.getByLabel("Rudia nenosiri").fill("Mahindi2026");
+  await expect(page.getByTestId("password-strength")).toContainText("Manenosiri yanalingana");
+  await page.getByRole("checkbox").check();
+  await page.getByRole("button", { name: "Jisajili" }).click();
+  await expect(page).toHaveURL(/\/dashboard/);
+  await expect(page.getByRole("heading", { name: /Habari/ })).toBeVisible();
+
+  // ...and can sign in again with the phone number.
+  await page.context().clearCookies();
+  await page.goto("/login");
+  await page.getByLabel("Namba ya simu").fill(phone);
+  await page.getByLabel("Nenosiri", { exact: true }).fill("Mahindi2026");
+  await page.getByRole("button", { name: "Ingia" }).click();
+  await expect(page).toHaveURL(/\/dashboard/);
 });

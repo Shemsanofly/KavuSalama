@@ -103,8 +103,8 @@ cd services/api && .venv/bin/python -m app.cli create-admin --email admin@exampl
 | Suite | Command | Result (this repository) |
 |---|---|---|
 | API: rules, auth, authorization, batches, devices, telemetry, duplicates, invalid values, alerts, offline idempotency, IoTDA, monitor, reports (PostgreSQL) | `cd services/api && .venv/bin/pytest` | 96 passed, 89 % coverage |
-| Web unit/component: i18n parity, sync engine, cache fallback, forms, status components | `cd apps/web && pnpm test` | 23 passed |
-| End-to-end (Playwright, running stack): farmer login → create batch → simulated measurement → warning → dashboard → acknowledge; offline create → reconnect → sync → offline reload; cross-account denial | `cd apps/web && pnpm e2e` | 4 passed (also 12/12 with `--repeat-each=3` on the Docker stack) |
+| Web unit/component: i18n parity, sync engine, cache fallback, forms, password show/hide + strength, two-step registration, status components | `cd apps/web && pnpm test` | 28 passed |
+| End-to-end (Playwright, running stack): farmer login → create batch → simulated measurement → warning → dashboard → acknowledge; offline create → reconnect → sync → offline reload; cross-account denial; two-step registration with password show/hide, then phone login (desktop + mobile) | `cd apps/web && pnpm e2e` | 6 passed |
 | Lint / types | `ruff check`, `pnpm lint`, `pnpm typecheck` | clean |
 
 The API tests need a PostgreSQL database (default

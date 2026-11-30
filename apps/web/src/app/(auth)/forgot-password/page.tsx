@@ -1,12 +1,14 @@
 "use client";
 
+import { ArrowLeft, KeyRound, MailCheck, UserRound } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Callout } from "@/components/ui/callout";
 import { Field } from "@/components/ui/field";
-import { Input } from "@/components/ui/input";
+import { IconInput } from "@/components/ui/input";
+import { AuthHeading } from "@/features/auth/auth-frame";
 import { authErrorKey } from "@/features/auth/errors";
 import { api } from "@/lib/api/client";
 import { useI18n } from "@/lib/i18n";
@@ -38,17 +40,20 @@ export default function ForgotPasswordPage() {
 
   return (
     <div className="space-y-6">
-      <div className="space-y-1">
-        <h1 className="text-2xl font-bold">{t("auth.forgotTitle")}</h1>
-        <p className="text-sm text-ink-muted">{t("auth.forgotBody")}</p>
-      </div>
+      <AuthHeading icon={sent ? MailCheck : KeyRound} title={t("auth.forgotTitle")} subtitle={sent ? undefined : t("auth.forgotBody")} />
       {sent ? (
-        <Callout tone="success" role="status">{t("auth.forgotSent")}</Callout>
+        <Callout tone="success" role="status">
+          {t("auth.forgotSent")}
+        </Callout>
       ) : (
         <form onSubmit={submit} className="space-y-4" noValidate>
-          {error && <Callout tone="danger" role="alert">{tx(error)}</Callout>}
-          <Field id="identifier" label={t("auth.identifier")}>
-            <Input value={identifier} onChange={(e) => setIdentifier(e.target.value)} autoComplete="username" />
+          {error && (
+            <Callout tone="danger" role="alert">
+              {tx(error)}
+            </Callout>
+          )}
+          <Field id="identifier" label={t("auth.identifier")} hint={t("auth.identifierHint")}>
+            <IconInput icon={<UserRound />} value={identifier} onChange={(e) => setIdentifier(e.target.value)} autoComplete="username" />
           </Field>
           <Button type="submit" className="w-full" size="lg" loading={loading}>
             {t("auth.forgotSubmit")}
@@ -56,11 +61,10 @@ export default function ForgotPasswordPage() {
         </form>
       )}
       <Callout tone="info">{t("auth.forgotDevNote")}</Callout>
-      <p className="text-center text-sm">
-        <Link href="/login" className="font-semibold text-primary hover:underline">
-          {t("auth.loginLink")}
-        </Link>
-      </p>
+      <Link href="/login" className="flex items-center justify-center gap-1.5 text-sm font-semibold text-primary hover:underline">
+        <ArrowLeft className="size-4" aria-hidden />
+        {t("auth.backToLogin")}
+      </Link>
     </div>
   );
 }

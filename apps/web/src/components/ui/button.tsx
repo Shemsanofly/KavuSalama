@@ -19,10 +19,10 @@ export const buttonVariants = cva(
         link: "text-primary underline-offset-4 hover:underline px-0",
       },
       size: {
-        default: "h-10 px-4",
+        default: "h-11 px-4 sm:h-10",
         sm: "h-8 px-3 text-xs",
         lg: "h-12 px-6 text-base",
-        icon: "size-10",
+        icon: "size-11 sm:size-10",
       },
     },
     defaultVariants: { variant: "default", size: "default" },

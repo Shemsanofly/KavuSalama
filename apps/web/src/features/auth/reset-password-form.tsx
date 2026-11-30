@@ -1,5 +1,6 @@
 "use client";
 
+import { ArrowLeft, KeyRound } from "lucide-react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useState } from "react";
@@ -7,10 +8,12 @@ import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Callout } from "@/components/ui/callout";
 import { Field } from "@/components/ui/field";
-import { Input } from "@/components/ui/input";
+import { PasswordInput } from "@/components/ui/password-input";
 import { api } from "@/lib/api/client";
 import { useI18n } from "@/lib/i18n";
+import { AuthHeading } from "./auth-frame";
 import { authErrorKey } from "./errors";
+import { PasswordStrength } from "./password-strength";
 import { passwordSchema } from "./register-form";
 
 export function ResetPasswordForm() {
@@ -24,8 +27,7 @@ export function ResetPasswordForm() {
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
-    const parsed = passwordSchema.safeParse(password);
-    if (!parsed.success) return setError("validation.passwordWeak");
+    if (!passwordSchema.safeParse(password).success) return setError("validation.passwordWeak");
     if (password !== confirm) return setError("auth.passwordMismatch");
     setLoading(true);
     setError(null);
@@ -41,30 +43,41 @@ export function ResetPasswordForm() {
 
   return (
     <div className="space-y-6">
-      <h1 className="text-2xl font-bold">{t("auth.resetTitle")}</h1>
+      <AuthHeading icon={KeyRound} title={t("auth.resetTitle")} subtitle={t("auth.resetSubtitle")} />
       {!token ? (
         <Callout tone="danger">{t("auth.resetMissingToken")}</Callout>
       ) : done ? (
-        <Callout tone="success" role="status">{t("auth.resetSuccess")}</Callout>
+        <div className="space-y-4">
+          <Callout tone="success" role="status">
+            {t("auth.resetSuccess")}
+          </Callout>
+          <Button asChild size="lg" className="w-full">
+            <Link href="/login">{t("auth.loginLink")}</Link>
+          </Button>
+        </div>
       ) : (
         <form onSubmit={submit} className="space-y-4" noValidate>
-          {error && <Callout tone="danger" role="alert">{tx(error)}</Callout>}
-          <Field id="new_password" label={t("auth.newPassword")} hint={t("auth.passwordHint")}>
-            <Input type="password" autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} />
+          {error && (
+            <Callout tone="danger" role="alert">
+              {tx(error)}
+            </Callout>
+          )}
+          <Field id="new_password" label={t("auth.newPassword")}>
+            <PasswordInput autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} />
           </Field>
+          <PasswordStrength password={password} confirm={confirm} />
           <Field id="confirm" label={t("auth.confirmPassword")}>
-            <Input type="password" autoComplete="new-password" value={confirm} onChange={(e) => setConfirm(e.target.value)} />
+            <PasswordInput autoComplete="new-password" value={confirm} onChange={(e) => setConfirm(e.target.value)} />
           </Field>
           <Button type="submit" className="w-full" size="lg" loading={loading}>
             {t("auth.resetSubmit")}
           </Button>
         </form>
       )}
-      <p className="text-center text-sm">
-        <Link href="/login" className="font-semibold text-primary hover:underline">
-          {t("auth.loginLink")}
-        </Link>
-      </p>
+      <Link href="/login" className="flex items-center justify-center gap-1.5 text-sm font-semibold text-primary hover:underline">
+        <ArrowLeft className="size-4" aria-hidden />
+        {t("auth.backToLogin")}
+      </Link>
     </div>
   );
 }
