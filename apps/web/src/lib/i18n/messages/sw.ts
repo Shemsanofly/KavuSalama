@@ -354,6 +354,8 @@ const sw = {
     sharedBy: "Imeshirikishwa na {name}",
   },
   assessment: {
+    notEvaluated:
+      "Kipimo kimehifadhiwa. Kuna kipimo kipya zaidi cha unyevu kwa kundi hili, kwa hiyo tathmini ya kundi inatumia kipimo hicho kipya.",
     title: "Tathmini ya unyevu wa nafaka",
     subtitle: "Pima sampuli kwa kipimo cha mkono (mf. Kett PM650) na upate ushauri papo hapo.",
     batch: "Kundi la nafaka",

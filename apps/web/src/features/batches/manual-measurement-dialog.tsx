@@ -42,6 +42,8 @@ export function ManualMeasurementDialog({
   const { t, tx, pick } = useI18n();
   const [open, setOpen] = useState(false);
   const [measuredAt, setMeasuredAt] = useState(toLocalInput());
+  // Until the user picks a time, "now" is taken at save time (the field shows minutes only).
+  const [timeEdited, setTimeEdited] = useState(false);
   const [moisture, setMoisture] = useState("");
   const [temp, setTemp] = useState("");
   const [rh, setRh] = useState("");
@@ -53,6 +55,7 @@ export function ManualMeasurementDialog({
 
   function reset() {
     setMeasuredAt(toLocalInput());
+    setTimeEdited(false);
     setMoisture("");
     setTemp("");
     setRh("");
@@ -70,7 +73,7 @@ export function ManualMeasurementDialog({
     if ([m, h].some((v) => v !== null && (Number.isNaN(v) || v < 0 || v > 100)))
       return setError(t("validation.range", { min: 0, max: 100 }));
     if (tc !== null && (Number.isNaN(tc) || tc < -40 || tc > 85)) return setError(t("validation.range", { min: -40, max: 85 }));
-    const when = new Date(measuredAt);
+    const when = timeEdited ? new Date(measuredAt) : new Date();
     if (Number.isNaN(when.getTime()) || when.getTime() > Date.now() + 5 * 60_000) return setError(t("validation.futureDate"));
     setError(null);
     try {
@@ -119,7 +122,9 @@ export function ManualMeasurementDialog({
         {result ? (
           <div className="space-y-3" data-testid="manual-result">
             <p className="text-sm font-semibold">{t("manual.resultTitle")}</p>
-            {result.evaluations.length === 0 && <Callout tone="info">{t("common.noData")}</Callout>}
+            {result.evaluations.length === 0 && (
+              <Callout tone="info">{t(moisture.trim() ? "assessment.notEvaluated" : "common.noData")}</Callout>
+            )}
             {result.evaluations.map((ev) => (
               <Callout
                 key={ev.rule_code}
@@ -141,7 +146,10 @@ export function ManualMeasurementDialog({
           <form onSubmit={submit} className="space-y-4" noValidate>
             {error && <Callout tone="danger" role="alert">{error}</Callout>}
             <Field id="measured_at" label={t("manual.measuredAt")}>
-              <Input type="datetime-local" value={measuredAt} max={toLocalInput()} onChange={(e) => setMeasuredAt(e.target.value)} />
+              <Input type="datetime-local" value={measuredAt} max={toLocalInput()} onChange={(e) => {
+                setMeasuredAt(e.target.value);
+                setTimeEdited(true);
+              }} />
             </Field>
             <Field id="moisture" label={t("manual.moisture")}>
               <Input inputMode="decimal" value={moisture} onChange={(e) => setMoisture(e.target.value)} placeholder="13.5" />

@@ -71,6 +71,8 @@ export function AssessmentView() {
   const [samples, setSamples] = useState<string[]>(["", "", ""]);
   const [meter, setMeter] = useState("Kett PM650");
   const [measuredAt, setMeasuredAt] = useState(toLocalInput());
+  // Until the user picks a time, "now" is taken at save time (the field shows minutes only).
+  const [timeEdited, setTimeEdited] = useState(false);
   const [note, setNote] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<IngestResult | null>(null);
@@ -88,6 +90,7 @@ export function AssessmentView() {
   function reset() {
     setSamples(["", "", ""]);
     setMeasuredAt(toLocalInput());
+    setTimeEdited(false);
     setNote("");
     setError(null);
     setResult(null);
@@ -100,7 +103,7 @@ export function AssessmentView() {
       return setError(t("validation.range", { min: 0, max: 100 }));
     }
     if (values.length === 0) return setError(t("assessment.needOne"));
-    const when = new Date(measuredAt);
+    const when = timeEdited ? new Date(measuredAt) : new Date();
     if (Number.isNaN(when.getTime()) || when.getTime() > Date.now() + 5 * 60_000) return setError(t("validation.futureDate"));
     setError(null);
     try {
@@ -170,6 +173,7 @@ export function AssessmentView() {
                       </div>
                     </dl>
                   )}
+                  {result.evaluations.length === 0 && <Callout tone="info">{t("assessment.notEvaluated")}</Callout>}
                   {result.evaluations.map((ev) => (
                     <Callout
                       key={ev.rule_code}
@@ -228,7 +232,10 @@ export function AssessmentView() {
                       ))}
                     </datalist>
                     <Field id="measured_at" label={t("manual.measuredAt")}>
-                      <Input type="datetime-local" value={measuredAt} max={toLocalInput()} onChange={(e) => setMeasuredAt(e.target.value)} />
+                      <Input type="datetime-local" value={measuredAt} max={toLocalInput()} onChange={(e) => {
+                setMeasuredAt(e.target.value);
+                setTimeEdited(true);
+              }} />
                     </Field>
                   </div>
 

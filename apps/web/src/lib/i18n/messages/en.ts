@@ -356,6 +356,8 @@ const en: Messages = {
     sharedBy: "Shared by {name}",
   },
   assessment: {
+    notEvaluated:
+      "Saved. A newer moisture reading exists for this batch, so the batch evaluation uses that newer reading.",
     title: "Grain moisture assessment",
     subtitle: "Measure samples with a handheld meter (e.g. Kett PM650) and get advice immediately.",
     batch: "Grain batch",
