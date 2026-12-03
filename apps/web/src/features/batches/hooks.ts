@@ -27,11 +27,18 @@ export function useBatch(id: string | null | undefined) {
   return useCachedQuery<BatchDetail>(["batch", id], id ? `/batches/${id}` : null);
 }
 
+export function measurementsPath(batchId: string, opts: { from?: string; limit?: number } = {}) {
+  return `/batches/${batchId}/measurements${qs({ from: opts.from, limit: opts.limit ?? 1000 })}`;
+}
+
+/** Measurements shown on the batch page (also saved for offline use in advance). */
+export const BATCH_PAGE_MEASUREMENTS = 200;
+
 export function useMeasurements(
   batchId: string | null | undefined,
   opts: { from?: string; limit?: number; refetchInterval?: number } = {},
 ) {
-  const path = batchId ? `/batches/${batchId}/measurements${qs({ from: opts.from, limit: opts.limit ?? 1000 })}` : null;
+  const path = batchId ? measurementsPath(batchId, opts) : null;
   return useCachedQuery<Page<Measurement>>(["measurements", batchId, opts.from, opts.limit], path, {
     refetchInterval: opts.refetchInterval,
   });

@@ -211,3 +211,101 @@ test("moisture assessment with a handheld meter flags uneven drying", async ({ p
   await page.goto("/alerts");
   await expect(page.getByTestId("alert-item").filter({ hasText: "Unyevu unatofautiana" })).toBeVisible();
 });
+
+// ---- Farmers with unreliable internet -------------------------------------------------------
+
+test("offline moisture assessment shows provisional advice, then syncs", async ({ page, context }) => {
+  const farmer = await registerFarmer();
+  await login(page, farmer.email);
+  const batchId = await createBatch(page, "Ghala la ushauri bila mtandao");
+  const rulesPack = page.waitForResponse((r) => r.url().includes("/api/v1/rules/offline-pack") && r.ok());
+  await page.goto(`/assessment?batch=${batchId}`);
+  await rulesPack; // the phone keeps the server's rules for offline advice
+  await expect(page.getByRole("heading", { name: "Tathmini ya unyevu wa nafaka" })).toBeVisible();
+  await page.waitForFunction(() => navigator.serviceWorker?.controller !== null);
+
+  await context.setOffline(true);
+  await page.getByLabel(/Sampuli 1/).fill("13.0");
+  await page.getByLabel(/Sampuli 2/).fill("13.2");
+  await page.getByLabel(/Sampuli 3/).fill("15.6");
+  await page.getByRole("button", { name: "Hifadhi tathmini" }).click();
+  await expect(page.getByText("Ushauri wa awali — bila mtandao")).toBeVisible();
+  await expect(page.getByTestId("provisional-notice")).toContainText("umehesabiwa kwenye simu");
+  const result = page.getByTestId("assessment-result");
+  await expect(result).toContainText("Endelea kukausha nafaka");
+  await expect(result).toContainText("13.93%");
+
+  await context.setOffline(false);
+  await expect(page.getByTestId("sync-indicator").first()).not.toContainText("1", { timeout: 45_000 });
+  await page.goto("/alerts");
+  await expect(page.getByTestId("alert-item").filter({ hasText: "Unyevu wa nafaka uko juu" })).toBeVisible({
+    timeout: 30_000,
+  });
+});
+
+test("alert acknowledged offline is queued and recorded with the phone's time", async ({ page, context }) => {
+  const farmer = await registerFarmer();
+  const api = await csrfApi(farmer.email, PASSWORD);
+  const batch = await (await api.post("/api/v1/batches", { data: { harvest_date: new Date().toISOString().slice(0, 10), quantity_value: 5, quantity_unit: "BAGS_100KG", storage_location: "Ghala E2E tahadhari" } })).json();
+  const m = await api.post(`/api/v1/batches/${batch.id}/measurements/manual`, {
+    data: { measured_at: new Date().toISOString(), grain_moisture_pct: 16.0, moisture_method: "calibrated_meter" },
+  });
+  expect(m.status(), await m.text()).toBe(201);
+  const alert = (await (await api.get("/api/v1/alerts")).json()).items[0];
+
+  await login(page, farmer.email);
+  await page.goto(`/alerts?id=${alert.id}`);
+  await expect(page.getByRole("button", { name: "Nimeona" })).toBeVisible();
+  await page.waitForFunction(() => navigator.serviceWorker?.controller !== null);
+
+  await context.setOffline(true);
+  await page.getByRole("button", { name: "Nimeona" }).click();
+  await expect(page.getByTestId("alert-queued")).toContainText("itatumwa ukiwa mtandaoni");
+  await expect(page.getByRole("button", { name: "Nimeona" })).toHaveCount(0);
+
+  await context.setOffline(false);
+  await expect
+    .poll(async () => (await (await api.get(`/api/v1/alerts/${alert.id}`)).json()).status, { timeout: 45_000 })
+    .toBe("ACKNOWLEDGED");
+  await page.reload();
+  await expect(page.getByText("ilirekodiwa bila mtandao")).toBeVisible();
+  await api.dispose();
+});
+
+test("settings explain the SMS commands for basic phones", async ({ page }) => {
+  const farmer = await registerFarmer();
+  const api = await csrfApi(farmer.email, PASSWORD);
+  const channels = await (await api.get("/api/v1/notifications/channels")).json();
+  await api.dispose();
+  test.skip(!channels.sms_commands?.available, "inbound SMS is not enabled on this stack");
+  await login(page, farmer.email);
+  await page.goto("/settings");
+  const card = page.getByTestId("sms-commands");
+  await expect(card).toContainText("Tumia SMS bila intaneti");
+  await expect(card).toContainText("KAVU MZ-1 13.2 13.8");
+  if (channels.sms_commands.number) await expect(card).toContainText(channels.sms_commands.number);
+});
+
+test("batch pages are prepared in the background and open offline @mobile", async ({ page, context }) => {
+  const farmer = await registerFarmer();
+  const api = await csrfApi(farmer.email, PASSWORD);
+  const res = await api.post("/api/v1/batches", {
+    data: { harvest_date: new Date().toISOString().slice(0, 10), quantity_value: 3, quantity_unit: "BAGS_100KG", storage_location: "Ghala lililoandaliwa" },
+  });
+  const batch = await res.json();
+  await api.dispose();
+
+  await login(page, farmer.email); // the batch page itself is never opened online
+  await expect
+    .poll(() => page.evaluate(async (id) => Boolean(await caches.match(`/batches/${id}`)), batch.id), {
+      timeout: 30_000,
+    })
+    .toBe(true);
+  await page.waitForTimeout(1_500); // let the page's scripts finish caching
+
+  await context.setOffline(true);
+  await page.goto(`/batches/${batch.id}`);
+  await expect(page.getByText("Ghala lililoandaliwa").first()).toBeVisible();
+  await expect(page.getByTestId("offline-banner")).toBeVisible();
+  await context.setOffline(false);
+});

@@ -54,6 +54,13 @@
 // ---- Offline buffer (flash, LittleFS) ----------------------------------------------------
 #define KS_QUEUE_MAX        2000  // readings kept while offline (~7 days at 5-minute intervals)
 
+// Local warnings while the cloud is unreachable. The cloud sends the batch's real limits
+// (crop criteria) with every status poll and the device keeps them in flash; these defaults
+// are used only by a device that has never been online.
+#define KS_LOCAL_RH_PCT     70.0f  // project default humidity threshold (%)
+#define KS_LOCAL_RH_HOURS   12.0f  // continuous hours above the threshold
+#define KS_LOCAL_BEEP       1      // one short beep when a local warning starts (0 = silent)
+
 // ---- Grain moisture ------------------------------------------------------------------------
 // Per the design document, grain moisture comes from a calibrated handheld meter (e.g. Kett
 // PM650) entered in the app. An integrated probe is a future option: it reports ONLY when

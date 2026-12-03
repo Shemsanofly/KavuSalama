@@ -34,6 +34,8 @@
 #include <mbedtls/md.h>
 #include <time.h>
 
+#include "local_rules.h"
+
 #if __has_include("secrets.h")
 #include "secrets.h"
 #else
@@ -284,6 +286,50 @@ static uint32_t pollIntervalS = KS_STATUS_POLL_S;
 static uint32_t lastStatusOkMs = 0;
 static bool cloudReachable = false;
 
+// ------------------------------------------------------------------ local rules (offline)
+// Limits received from the cloud (device-status "local_rules"), kept in NVS so the box can
+// still warn when it has no internet. Same rule as the server: relative humidity above the
+// threshold continuously for N hours (a gap in readings longer than gapMin restarts the count),
+// and storage temperature above an optional maximum. These local warnings are shown only while
+// the cloud cannot be reached; the server re-evaluates the buffered readings once they sync.
+struct LocalRules {
+  LocalLimits limits{KS_LOCAL_RH_PCT, KS_LOCAL_RH_HOURS, NAN, 90};
+  char lang[3] = "sw";
+};
+static LocalRules localRules;
+static LocalState localState;
+
+static void loadLocalRules() {
+  if (!prefs.isKey("lr_rh")) return;  // never received: project defaults from config.h
+  localRules.limits.rhPct = prefs.getFloat("lr_rh", KS_LOCAL_RH_PCT);
+  localRules.limits.rhHours = prefs.getFloat("lr_h", KS_LOCAL_RH_HOURS);
+  localRules.limits.tMaxC = prefs.getFloat("lr_t", NAN);
+  localRules.limits.gapMin = prefs.getUShort("lr_gap", 90);
+  prefs.getString("lr_lang", localRules.lang, sizeof localRules.lang);
+}
+
+static void saveLocalRules(JsonVariantConst rules, const char* lang) {
+  if (rules.isNull()) return;
+  LocalRules next;
+  next.limits.rhPct = rules["humidity_warning_pct"] | KS_LOCAL_RH_PCT;
+  next.limits.rhHours = rules["humidity_exposure_hours"] | KS_LOCAL_RH_HOURS;
+  next.limits.tMaxC =
+      rules["max_storage_temp_c"].isNull() ? NAN : rules["max_storage_temp_c"].as<float>();
+  next.limits.gapMin = rules["gap_break_minutes"] | 90;
+  strlcpy(next.lang, lang, sizeof next.lang);
+  const LocalLimits &a = next.limits, &b = localRules.limits;
+  bool changed = a.rhPct != b.rhPct || a.rhHours != b.rhHours || a.gapMin != b.gapMin ||
+                 strcmp(next.lang, localRules.lang) ||
+                 !(isnan(a.tMaxC) ? isnan(b.tMaxC) : a.tMaxC == b.tMaxC);
+  localRules = next;
+  if (!changed) return;  // write flash only when something changed
+  prefs.putFloat("lr_rh", a.rhPct);
+  prefs.putFloat("lr_h", a.rhHours);
+  prefs.putFloat("lr_t", a.tMaxC);
+  prefs.putUShort("lr_gap", a.gapMin);
+  prefs.putString("lr_lang", next.lang);
+}
+
 static bool pollStatus() {
   if (WiFi.status() != WL_CONNECTED || strlen(KS_STATUS_URL) == 0) return false;
   tls.setCACert(KS_API_ROOT_CA);
@@ -310,18 +356,22 @@ static bool pollStatus() {
   for (JsonVariant line : doc["display_lines"].as<JsonArray>()) {
     if (i < 4) displayLines[i++] = line.as<const char*>();
   }
+  saveLocalRules(doc["local_rules"], doc["language"] | "sw");
   uint32_t interval = doc["poll_interval_s"] | (uint32_t)KS_STATUS_POLL_S;
   pollIntervalS = constrain(interval, 15u, 3600u);
   lastStatusOkMs = millis();
   return true;
 }
 
+
 static void applyLeds() {
   bool offline = !cloudReachable;
-  bool blink = (millis() / 500) % 2;
+  uint32_t ms = millis();
+  // Offline: yellow blinks slowly (design document §6), fast when a local warning is active.
+  bool blink = localState.any() ? (ms / 150) % 2 : (ms / 500) % 2;
   digitalWrite(KS_PIN_LED_GREEN, !offline && indicator == IND_GREEN);
-  // Offline: yellow blinks (design document §6); otherwise solid yellow means attention.
   digitalWrite(KS_PIN_LED_YELLOW, offline ? blink : indicator == IND_YELLOW);
+  // The last cloud decision for red (e.g. grain too wet) stays visible while offline.
   digitalWrite(KS_PIN_LED_RED, indicator == IND_RED);
 }
 
@@ -347,9 +397,26 @@ static void renderOled() {
   oled.setCursor(0, 12);
   if (isnan(lastTemp)) oled.print("T --");
   else oled.printf("T %.1fC  RH %.0f%%", lastTemp, lastRh);
+  const bool sw = strcmp(localRules.lang, "en") != 0;
+  String lines[3] = {displayLines[0], displayLines[1], displayLines[2]};
+  if (!cloudReachable && localState.humidity) {
+    char l1[22];
+    snprintf(l1, sizeof l1, sw ? "Saa %.0f+ juu ya %.0f%%" : "%.0fh+ above %.0f%%", localRules.limits.rhHours, localRules.limits.rhPct);
+    lines[0] = sw ? "HEWA UNYEVU MWINGI" : "AIR TOO HUMID";
+    lines[1] = l1;
+    lines[2] = sw ? "Fungua hewa ghala" : "Ventilate the store";
+  } else if (!cloudReachable && localState.temperature) {
+    char l1[22];
+    snprintf(l1, sizeof l1, sw ? "Joto %.1fC > %.1fC" : "Temp %.1fC > %.1fC", lastTemp, localRules.limits.tMaxC);
+    lines[0] = sw ? "JOTO JUU" : "TEMPERATURE HIGH";
+    lines[1] = l1;
+    lines[2] = sw ? "Kagua ghala" : "Inspect the store";
+  } else if (!cloudReachable && localState.sensor) {
+    lines[2] = sw ? "Kagua kihisio" : "Check sensor";
+  }
   for (int i = 0; i < 3; i++) {
     oled.setCursor(0, 24 + i * 10);
-    oled.print(displayLines[i]);
+    oled.print(lines[i]);
   }
   uint32_t pending = queuePending();
   if (pending > 0) {
@@ -365,22 +432,28 @@ static void renderOled() {
 // ------------------------------------------------------------------ main loop
 static uint32_t sampleCounter = 0;
 
+static bool localBeepDue = false;
+
 static void takeReading() {
+  // Local warnings work even without internet or NTP time.
+  float tempC = shtOk ? sht31.readTemperature() : NAN;
+  float rhPct = shtOk ? sht31.readHumidity() : NAN;
+  lastTemp = tempC;
+  lastRh = rhPct;
+  if (localState.update(localRules.limits, tempC, rhPct, millis()) && !cloudReachable) localBeepDue = KS_LOCAL_BEEP;
   if (!timeValid()) {
-    Serial.println("[ks] waiting for NTP time; reading skipped (timestamps must be real)");
+    Serial.println("[ks] waiting for NTP time; reading not stored (timestamps must be real)");
     return;
   }
   Reading r{};
   r.measuredAt = (int64_t)time(nullptr);
-  r.temperatureC = shtOk ? sht31.readTemperature() : NAN;
-  r.humidityPct = shtOk ? sht31.readHumidity() : NAN;
+  r.temperatureC = tempC;
+  r.humidityPct = rhPct;
   r.grainMoisturePct = (sampleCounter % KS_MOISTURE_EVERY_N == 0) ? readGrainMoisture() : NAN;
   r.batteryPct = readBatteryPct();
   snprintf(r.eventId, sizeof r.eventId, "%s-%08lu", KS_DEVICE_CODE,
            (unsigned long)nextSequence());
   sampleCounter++;
-  lastTemp = r.temperatureC;
-  lastRh = r.humidityPct;
   if (!isnan(r.temperatureC) || !isnan(r.humidityPct) || !isnan(r.grainMoisturePct)) {
     if (!queuePush(r)) Serial.printf("[ks] queue full, %lu readings dropped\n", (unsigned long)droppedReadings);
   }
@@ -394,6 +467,7 @@ void setup() {
   pinMode(KS_PIN_BUZZER, OUTPUT);
   prefs.begin("kavusalama", false);
   queueOffset = prefs.getUInt("qoff", 0);
+  loadLocalRules();
   if (!LittleFS.begin(true)) Serial.println("[ks] LittleFS mount failed: readings not buffered");
   Wire.begin(KS_PIN_SDA, KS_PIN_SCL);
   shtOk = sht31.begin(KS_SHT31_ADDR);
@@ -428,6 +502,10 @@ void loop() {
   applyLeds();
   if (buzzerOn && cloudReachable && (first || now - lastBeepMs >= KS_BUZZER_REPEAT_S * 1000UL)) {
     lastBeepMs = now;
+    beepPattern();
+  }
+  if (localBeepDue) {  // one short signal when a local warning starts while offline
+    localBeepDue = false;
     beepPattern();
   }
   if (now - lastRenderMs >= 1000) {

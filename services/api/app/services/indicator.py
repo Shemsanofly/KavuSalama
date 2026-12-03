@@ -22,7 +22,9 @@ from sqlalchemy.orm import Session
 from app.core.config import get_settings
 from app.models import Alert, Device, DeviceAssignment, GrainBatch, User
 from app.models.enums import AlertSeverity, AlertStatus, Language
+from app.rules.engine import DEFAULT_MAX_GAP
 from app.services.batches import build_summaries
+from app.services.criteria import get_engine_criteria
 
 RED_RULES = {"MOISTURE_ABOVE_CRITERION", "MOISTURE_UNEVEN", "MOISTURE_INVALID"}
 OLED_WIDTH = 21  # characters per line, 128 px wide with the default 6x8 font
@@ -49,6 +51,17 @@ MOISTURE_LABEL = {"sw": "Unyevu", "en": "Grain"}
 ALERTS_LABEL = {"sw": "Tahadhari", "en": "Alerts"}
 
 
+class LocalRules(BaseModel):
+    """Limits the device keeps (in flash) to warn on its own while it cannot reach the cloud.
+    Same values and gap rule as the server's HUMIDITY_PROLONGED / TEMPERATURE rules."""
+
+    humidity_warning_pct: float
+    humidity_exposure_hours: float
+    max_storage_temp_c: float | None
+    gap_break_minutes: int
+    criteria_version: int
+
+
 class DeviceIndicatorOut(BaseModel):
     device_code: str
     batch_id: str | None
@@ -63,6 +76,7 @@ class DeviceIndicatorOut(BaseModel):
     latest_moisture_pct: float | None
     poll_interval_s: int
     server_time: datetime
+    local_rules: LocalRules | None = None
 
 
 def _ascii(text: str) -> str:
@@ -102,6 +116,16 @@ def compute_indicator(db: Session, device: Device) -> DeviceIndicatorOut:
         )
 
     summary = build_summaries(db, [batch])[0]
+    criteria = get_engine_criteria(db, str(batch.crop_type))
+    local_rules = LocalRules(
+        humidity_warning_pct=float(criteria.humidity_warning_pct),
+        humidity_exposure_hours=float(criteria.humidity_exposure_hours),
+        max_storage_temp_c=(
+            float(criteria.max_storage_temp_c) if criteria.max_storage_temp_c is not None else None
+        ),
+        gap_break_minutes=int(DEFAULT_MAX_GAP.total_seconds() // 60),
+        criteria_version=criteria.version,
+    )
     alerts = db.scalars(
         select(Alert).where(Alert.batch_id == batch.id, Alert.status != AlertStatus.RESOLVED)
     ).all()
@@ -142,4 +166,5 @@ def compute_indicator(db: Session, device: Device) -> DeviceIndicatorOut:
         latest_moisture_pct=float(moisture) if moisture is not None else None,
         poll_interval_s=settings.device_status_poll_seconds,
         server_time=now,
+        local_rules=local_rules,
     )

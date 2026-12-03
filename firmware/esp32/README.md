@@ -47,6 +47,16 @@ pio run && pio run -t upload && pio device monitor
   the condition clearing) returns the LED to green/yellow.
 * While the API is unreachable the yellow LED blinks and the OLED shows the number of queued
   readings.
+* **Local warnings without the cloud.** The status response also carries `local_rules`
+  (humidity limit and hours, optional maximum temperature, the 90-minute gap that restarts the
+  count). They are saved in NVS, so they survive reboots; until the first successful poll the
+  defaults `KS_LOCAL_RH_PCT` (70 %) and `KS_LOCAL_RH_HOURS` (12 h) from `config.h` apply.
+  Offline, the node counts continuous hours above the limit with its uptime clock (no NTP
+  needed). When the limit is reached it blinks the yellow LED fast, beeps once
+  (`KS_LOCAL_BEEP`) and shows `HEWA UNYEVU MWINGI` / `Saa 12+ juu ya 70%` / `Fungua hewa ghala`
+  (English if the owner uses English); a missing sensor shows `Kagua kihisio`. Once the cloud
+  answers again, its decision takes over. Test the logic on a PC:
+  `g++ -std=c++17 -Wall -Werror -Isrc test/local_rules_test.cpp -o /tmp/lr && /tmp/lr`.
 
 ## Transports
 

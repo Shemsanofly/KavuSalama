@@ -76,3 +76,24 @@ def test_user_indicator_endpoint_is_scoped(monitored_batch, farmer_client):
 
     register(intruder)
     assert intruder.get(url).status_code == 404
+
+
+def test_device_receives_local_rules_for_offline_warnings(monitored_batch, admin_client):
+    body = _status(monitored_batch["key"]).json()
+    rules = body["local_rules"]
+    assert rules["humidity_warning_pct"] == 70.0 and rules["humidity_exposure_hours"] == 12.0
+    assert rules["gap_break_minutes"] == 90 and rules["max_storage_temp_c"] is None
+    # An administrator changes the criterion: the device picks it up at the next poll.
+    crit = admin_client.get("/api/v1/crop-criteria").json()[0]
+    admin_client.patch(
+        f"/api/v1/admin/crop-criteria/{crit['id']}",
+        json={"humidity_warning_pct": 65, "source_reference": "Test: local extension office"},
+    )
+    rules = _status(monitored_batch["key"]).json()["local_rules"]
+    assert rules["humidity_warning_pct"] == 65.0
+    assert rules["criteria_version"] == crit["version"] + 1
+
+
+def test_unassigned_device_has_no_local_rules(admin_client, farmer_client):
+    creds = provision_device(admin_client, owner_id=farmer_client.user["id"])
+    assert _status(creds["api_key"]).json()["local_rules"] is None

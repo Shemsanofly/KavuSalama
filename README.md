@@ -17,8 +17,17 @@ proceed with the remaining storage checks.
   **ModelArts** real-time service for drying insights (equilibrium moisture + time-to-dry
   estimate), **MindSpore** calibration script, and an optional **ModelArts Studio** assistant
   that explains a batch in plain Kiswahili/English.
-* **Offline-first PWA**: cached data, queued batch creation, edits and measurements with
-  conflict detection; flash buffer of ~7 days on the device.
+* **Works with weak or no internet**:
+  * the phone keeps the server's rule pack and gives *provisional* moisture advice offline
+    (same results as the server, checked by shared test vectors), labelled as provisional
+    until the reading syncs;
+  * active batches, alerts and their pages are prepared in the background for offline use;
+    alerts can be acknowledged or resolved offline (idempotent, with the phone's time);
+  * the ESP32 node warns locally (LED, buzzer, OLED) on prolonged humidity even when the
+    cloud is unreachable, using limits the server sent it;
+  * a sign-in stays valid while the farmer returns at least once a week (30-day maximum);
+  * **two-way SMS** for basic phones: `KAVU MZ-1 13.2 13.8`, `HALI`, `SAWA MZ-1`, `MSAADA`
+    (English `DRY`, `STATUS`, `OK`, `HELP`), behind a provider-neutral inbound webhook.
 
 > **Scope limitation.** KavuSalama compares measurements against configured criteria. It
 > does **not** measure aflatoxins, does **not** certify that grain is safe, and does **not**
@@ -122,9 +131,10 @@ cd services/api && .venv/bin/python -m app.cli create-admin --email admin@exampl
 
 | Suite | Command | Result (this repository) |
 |---|---|---|
-| API: rules, auth, authorization, batches, devices, telemetry, duplicates, invalid values, alerts, offline idempotency and edit conflicts, IoTDA, monitor, reports, moisture assessment, device indicator, SMS outbox + Huawei signing, insights model, assistant guardrails (PostgreSQL) | `cd services/api && .venv/bin/pytest` | 140 passed |
-| Web unit/component: i18n parity, sync engine, cache fallback, forms, password show/hide + strength, two-step registration, status components, offline PATCH + edit conflict | `cd apps/web && pnpm test` | 29 passed |
-| End-to-end (Playwright, running stack): farmer login → create batch → simulated measurement → warning → dashboard → acknowledge; offline create → reconnect → sync → offline reload; cross-account denial; two-step registration with password show/hide, then phone login (desktop + mobile); multi-sample moisture assessment flags uneven drying | `cd apps/web && pnpm e2e` | 7 passed |
+| API: rules, auth, authorization, batches, devices, telemetry, duplicates, invalid values, alerts, offline idempotency and edit conflicts, IoTDA, monitor, reports, moisture assessment, device indicator, SMS outbox + Huawei signing, insights model, assistant guardrails (PostgreSQL) | `cd services/api && .venv/bin/pytest` | 171 passed |
+| Web unit/component: i18n parity, sync engine, cache fallback, forms, password show/hide + strength, two-step registration, status components, offline PATCH + edit conflict, offline rule engine vs shared server vectors | `cd apps/web && pnpm test` | 53 passed |
+| End-to-end (Playwright, running stack): farmer login → create batch → simulated measurement → warning → dashboard → acknowledge; offline create → reconnect → sync → offline reload; cross-account denial; two-step registration with password show/hide, then phone login (desktop + mobile); multi-sample moisture assessment flags uneven drying; offline assessment with provisional advice → sync → alert; alert acknowledged offline → synced with the phone's time; never-opened batch page prepared in the background opens offline (desktop + mobile); SMS commands card | `cd apps/web && pnpm e2e` | 12 passed |
+| Firmware logic (host, no board): local humidity/temperature warning rules | `g++ -std=c++17 -Isrc firmware/esp32/test/local_rules_test.cpp` | passed |
 | Lint / types | `ruff check`, `pnpm lint`, `pnpm typecheck` | clean |
 
 The API tests need a PostgreSQL database (default
@@ -147,9 +157,12 @@ and `E2E_ADMIN_PASSWORD` (default `Demo-kavu-2026`) as needed. CI runs all suite
 * **Security.** Argon2id passwords, JWT in HttpOnly SameSite cookies, double-submit CSRF on
   every state-changing request, backend authorization on every endpoint (row-level scoping),
   per-device hashed API keys, IoTDA token signature, rate limiting, audit log.
-* **Offline-first.** Service-worker app shell; per-user IndexedDB cache; outbox with
-  client-generated idempotency keys (batch `id`, measurement `event_id`), conflict handling,
-  automatic and manual sync. Background Sync is not relied upon.
+* **Offline-first.** Service-worker app shell (pages and their scripts); per-user IndexedDB
+  cache prepared in the background; outbox with client-generated idempotency keys (batch
+  `id`, measurement `event_id`, alert `client_action_id`), conflict handling, automatic and
+  manual sync. Background Sync is not relied upon. Offline advice comes from the server's own
+  rule pack (`GET /rules/offline-pack`) and is always labelled provisional; the server
+  re-evaluates on sync and alone creates alerts.
 * **Kiswahili first.** Default language for farmers; all UI text uses typed translation keys
   (TypeScript enforces identical keys in both languages).
 
@@ -167,6 +180,11 @@ and `E2E_ADMIN_PASSWORD` (default `Demo-kavu-2026`) as needed. CI runs all suite
 * **Huawei Cloud**: deployment, IoTDA forwarding, SMS, ModelArts and ModelArts Studio are
   documented and implemented from the official docs but have not been run against real Huawei
   Cloud services (no credentials in this environment).
+* **Inbound SMS in Tanzania**: Huawei Cloud's international SMS service does not offer
+  inbound (uplink) messages, so the farmer's commands need a local SMS aggregator/shortcode
+  posting to the generic signed webhook (`POST /api/v1/sms/inbound`); replies can still go out
+  through Huawei Cloud SMS. The Huawei uplink adapter follows the documented callback for
+  regions where it exists and is untested against a live account.
 * **Password reset delivery**: reset tokens are logged in development; in production an
   administrator issues a one-time link (audit-logged). SMS is used for alerts only; email is
   shown as "not yet connected".

@@ -1,0 +1,68 @@
+{
+  "format": 1,
+  "rule_version": "2026.11-1",
+  "crop_names": {
+    "MAIZE": {
+      "sw": "mahindi",
+      "en": "maize"
+    }
+  },
+  "messages": {
+    "MOISTURE_INVALID": {
+      "title": {
+        "sw": "Kipimo cha unyevu si sahihi",
+        "en": "Invalid moisture reading"
+      },
+      "explanation": {
+        "sw": "Kipimo cha unyevu wa nafaka cha {value}% kiko nje ya kiwango kinachowezekana ({min}–{max}%) kwa zao hili na kipimo hiki.",
+        "en": "The grain moisture reading of {value}% is outside the plausible range ({min}–{max}%) for this crop and meter."
+      },
+      "action": {
+        "sw": "Pima unyevu wa nafaka tena. Hakikisha kipimo kimerekebishwa na kimewekwa kwa zao sahihi.",
+        "en": "Remeasure the grain moisture. Check that the meter is calibrated and set to the correct crop."
+      }
+    },
+    "MOISTURE_ABOVE_CRITERION": {
+      "title": {
+        "sw": "Unyevu wa nafaka uko juu ya kigezo cha kuhifadhi",
+        "en": "Grain moisture above storage criterion"
+      },
+      "explanation": {
+        "sw": "Unyevu wa nafaka uliopimwa ni {value}%, juu ya kigezo cha kuhifadhi kilichowekwa cha {limit}% kwa {crop}.",
+        "en": "Measured grain moisture is {value}%, above the configured storage criterion of {limit}% for {crop}."
+      },
+      "action": {
+        "sw": "Endelea kukausha nafaka, kisha pima unyevu tena kwa kipimo kilichorekebishwa kabla ya kuhifadhi.",
+        "en": "Continue drying the grain, then remeasure moisture with a calibrated meter before storage."
+      }
+    },
+    "MOISTURE_CRITERION_MET": {
+      "title": {
+        "sw": "Kigezo cha unyevu kimefikiwa",
+        "en": "Moisture criterion met"
+      },
+      "explanation": {
+        "sw": "Unyevu wa nafaka uliopimwa ni {value}%, ndani ya kigezo cha kuhifadhi cha {limit}%. Hiki ni kipimo kimoja tu; hakithibitishi kuwa nafaka ni salama wala haina sumukuvu (aflatoksini).",
+        "en": "Measured grain moisture is {value}%, within the configured storage criterion of {limit}%. This is one measurement only; it does not confirm that the grain is safe or free from aflatoxin."
+      },
+      "action": {
+        "sw": "Thibitisha kwa vipimo zaidi kutoka sehemu kadhaa za mzigo, na kagua mahitaji mengine ya uhifadhi: ghala safi, kavu na lenye hewa, udhibiti wa wadudu, na ukaguzi wa ukungu.",
+        "en": "Confirm with further measurements from several points in the batch, and check the other storage requirements: a clean, dry, ventilated store, pest control, and inspection for mould."
+      }
+    },
+    "MOISTURE_UNEVEN": {
+      "title": {
+        "sw": "Unyevu unatofautiana kati ya sampuli",
+        "en": "Grain moisture varies between samples"
+      },
+      "explanation": {
+        "sw": "Sampuli {count} zilipimwa: chini {min}%, juu {max}%, wastani {mean}% (kigezo {limit}%). Tofauti hii inaonyesha baadhi ya sehemu za mzigo bado zina unyevu zaidi kuliko nyingine.",
+        "en": "{count} samples were measured: lowest {min}%, highest {max}%, average {mean}% (criterion {limit}%). This difference shows that parts of the batch are still wetter than others."
+      },
+      "action": {
+        "sw": "Geuza na changanya nafaka, kausha zaidi sehemu zenye unyevu, kisha pima sampuli tena kutoka sehemu tofauti za mzigo.",
+        "en": "Turn and mix the grain, dry the wetter portions further, then sample again from different parts of the batch."
+      }
+    }
+  }
+}

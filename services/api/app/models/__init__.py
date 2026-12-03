@@ -5,6 +5,7 @@ from app.models.criteria import CropCriteria
 from app.models.device import Device, DeviceAssignment
 from app.models.measurement import Measurement
 from app.models.notification import Notification
+from app.models.sms import SmsMessage
 from app.models.user import FarmerProfile, PasswordResetToken, User
 
 __all__ = [
@@ -21,5 +22,6 @@ __all__ = [
     "Measurement",
     "Notification",
     "PasswordResetToken",
+    "SmsMessage",
     "User",
 ]

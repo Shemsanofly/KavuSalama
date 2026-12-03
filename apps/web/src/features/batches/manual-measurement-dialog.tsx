@@ -18,9 +18,10 @@ import {
 import { Field } from "@/components/ui/field";
 import { Input, Select, Textarea } from "@/components/ui/input";
 import { ApiError } from "@/lib/api/client";
-import type { IngestResult } from "@/lib/api/types";
 import { toLocalInput } from "@/lib/format";
 import { useI18n } from "@/lib/i18n";
+import { ProvisionalNotice } from "@/features/offline/provisional-notice";
+import { provisionalResult, useOfflineRulesPack, type ShownResult } from "@/features/offline/provisional";
 import { useManualMeasurement } from "./hooks";
 
 function parseNum(v: string): number | null {
@@ -31,10 +32,13 @@ function parseNum(v: string): number | null {
 
 export function ManualMeasurementDialog({
   batchId,
+  cropType,
   dependsOn,
   trigger,
 }: {
   batchId: string;
+  /** Used for provisional offline advice (defaults to maize). */
+  cropType?: string;
   /** Outbox id of an offline-created batch that must sync first. */
   dependsOn?: string;
   trigger?: React.ReactNode;
@@ -50,7 +54,8 @@ export function ManualMeasurementDialog({
   const [method, setMethod] = useState<"calibrated_meter" | "manual_entry">("calibrated_meter");
   const [note, setNote] = useState("");
   const [error, setError] = useState<string | null>(null);
-  const [result, setResult] = useState<IngestResult | null>(null);
+  const [result, setResult] = useState<ShownResult | null>(null);
+  const rulesPack = useOfflineRulesPack();
   const mutation = useManualMeasurement(batchId, { dependsOn });
 
   function reset() {
@@ -87,11 +92,15 @@ export function ManualMeasurementDialog({
       });
       if (outcome.kind === "queued") {
         toast.info(t("offline.savedOffline"));
-        setOpen(false);
-        reset();
+        if (m === null) {
+          setOpen(false);
+          reset();
+        } else {
+          setResult(provisionalResult(rulesPack.data, batchId, cropType, { moisture: m }));
+        }
       } else {
         toast.success(outcome.result.status === "duplicate" ? t("manual.duplicate") : t("manual.saved"));
-        setResult(outcome.result);
+        setResult({ ...outcome.result, provisional: false, adviceAvailable: true });
       }
     } catch (err) {
       setError(err instanceof ApiError ? err.message : t("common.unknownError"));
@@ -122,7 +131,8 @@ export function ManualMeasurementDialog({
         {result ? (
           <div className="space-y-3" data-testid="manual-result">
             <p className="text-sm font-semibold">{t("manual.resultTitle")}</p>
-            {result.evaluations.length === 0 && (
+            {result.provisional && <ProvisionalNotice adviceAvailable={result.adviceAvailable} savedAt={rulesPack.cachedAt} />}
+            {!result.provisional && result.evaluations.length === 0 && (
               <Callout tone="info">{t(moisture.trim() ? "assessment.notEvaluated" : "common.noData")}</Callout>
             )}
             {result.evaluations.map((ev) => (

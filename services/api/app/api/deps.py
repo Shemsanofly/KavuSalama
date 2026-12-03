@@ -4,13 +4,14 @@ import uuid
 from collections.abc import Callable
 from typing import Annotated
 
-from fastapi import Depends, Header, Request
+from fastapi import Depends, Header, Request, Response
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
 from app.core.errors import AppError, forbidden
 from app.core.security import constant_time_equals, decode_access_token, sha256_hex
+from app.core.session import renew_if_due
 from app.db.session import get_db
 from app.models import Device, User
 from app.models.enums import Role
@@ -35,7 +36,7 @@ def verify_csrf(request: Request) -> None:
         raise AppError(403, "csrf_failed", "Missing or invalid CSRF token")
 
 
-def get_current_user(request: Request, db: DbSession) -> User:
+def get_current_user(request: Request, response: Response, db: DbSession) -> User:
     settings = get_settings()
     token = request.cookies.get(settings.access_cookie_name)
     if not token:
@@ -53,6 +54,7 @@ def get_current_user(request: Request, db: DbSession) -> User:
         raise _unauthenticated()
     verify_csrf(request)
     request.state.user_id = user.id
+    renew_if_due(request, response, user, claims)
     return user
 
 

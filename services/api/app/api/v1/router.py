@@ -11,6 +11,8 @@ from app.api.v1.routes import (
     health,
     notifications,
     reports,
+    rules,
+    sms,
     telemetry,
 )
 
@@ -27,5 +29,7 @@ for module in (
     admin,
     ai,
     notifications,
+    rules,
+    sms,
 ):
     api_router.include_router(module.router)

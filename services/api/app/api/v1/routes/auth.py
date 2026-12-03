@@ -10,14 +10,13 @@ from app.core.errors import AppError, conflict
 from app.core.logging import get_logger
 from app.core.rate_limit import enforce
 from app.core.security import (
-    create_access_token,
     generate_reset_token,
     hash_password,
     needs_rehash,
-    new_csrf_token,
     sha256_hex,
     verify_password,
 )
+from app.core.session import clear_session_cookies, set_session_cookies
 from app.models import FarmerProfile, PasswordResetToken, User
 from app.models.enums import Role
 from app.schemas.auth import (
@@ -36,29 +35,6 @@ from app.services.users import find_user_by_identifier
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 log = get_logger(__name__)
-
-
-def _set_session_cookies(response: Response, user: User) -> datetime:
-    s = get_settings()
-    token, expires = create_access_token(user.id, user.role.value, user.token_version)
-    max_age = int((expires - datetime.now(UTC)).total_seconds())
-    common = {
-        "max_age": max_age,
-        "secure": s.cookie_secure,
-        "samesite": s.cookie_samesite,
-        "domain": s.cookie_domain,
-        "path": "/",
-    }
-    response.set_cookie(s.access_cookie_name, token, httponly=True, **common)
-    # Readable by the web app's JS so it can echo it in the X-CSRF-Token header.
-    response.set_cookie(s.csrf_cookie_name, new_csrf_token(), httponly=False, **common)
-    return expires
-
-
-def _clear_session_cookies(response: Response) -> None:
-    s = get_settings()
-    for name in (s.access_cookie_name, s.csrf_cookie_name):
-        response.delete_cookie(name, path="/", domain=s.cookie_domain)
 
 
 @router.post("/register", response_model=SessionOut, status_code=status.HTTP_201_CREATED)
@@ -95,7 +71,7 @@ def register(payload: RegisterIn, request: Request, response: Response, db: DbSe
         request=request,
     )
     db.commit()
-    expires = _set_session_cookies(response, user)
+    expires = set_session_cookies(response, user)
     return SessionOut(user=UserOut.model_validate(user), expires_at=expires)
 
 
@@ -112,7 +88,7 @@ def login(payload: LoginIn, request: Request, response: Response, db: DbSession)
         user.password_hash = hash_password(payload.password)
     user.last_login_at = datetime.now(UTC)
     db.commit()
-    expires = _set_session_cookies(response, user)
+    expires = set_session_cookies(response, user)
     return SessionOut(user=UserOut.model_validate(user), expires_at=expires)
 
 
@@ -122,7 +98,7 @@ def logout(request: Request, response: Response):
     # expired session can still clear its cookies.
     if request.cookies.get(get_settings().access_cookie_name):
         verify_csrf(request)
-    _clear_session_cookies(response)
+    clear_session_cookies(response)
     return Message(message="Logged out")
 
 
@@ -179,7 +155,7 @@ def change_password(
         request=request,
     )
     db.commit()
-    _set_session_cookies(response, user)
+    set_session_cookies(response, user)
     return Message(message="Password changed")
 
 

@@ -126,6 +126,13 @@ condition), **off** (not assigned). Alerts whose condition has already cleared d
 The same object is shown in the app (Devices, Monitoring) as a live preview, so a farmer sees
 exactly what the box in the store shows.
 
+**When the cloud is unreachable** the node keeps warning on its own: the status response
+carries `local_rules` (humidity limit and hours, optional temperature limit, the 90-minute gap
+that restarts the count, criteria version), which the firmware stores in flash. Offline it
+counts continuous hours above the humidity limit with its uptime clock (no NTP needed) and,
+once reached, blinks the yellow LED, beeps once and shows e.g. `HEWA UNYEVU MWINGI` / `Fungua
+hewa ghala`. The same logic is unit-tested on the host (`firmware/esp32/test`).
+
 ## Alert SMS (Huawei Cloud Message & SMS)
 
 When a new alert at or above `KS_SMS_MIN_SEVERITY` is raised, one `notifications` row per
@@ -135,6 +142,35 @@ pending rows through `batchSendSms` (WSSE `PasswordDigest = Base64(SHA256(nonce 
 app_secret))`), retrying network errors up to 3 times; the monitor job picks up anything left
 over. Simulator data does not trigger SMS unless `KS_SMS_INCLUDE_SIMULATED=true`. Phone numbers
 are stored masked in the outbox. The alert detail page shows delivery status.
+
+## Two-way SMS for basic phones
+
+Farmers without a smartphone or mobile data text short commands; `app/services/sms_commands.py`
+handles them and `app/api/v1/routes/sms.py` adapts each provider's webhook into one
+`Inbound(provider, message_id, sender, text, received_at)`.
+
+| Command (sw / en) | Effect | Example reply |
+|---|---|---|
+| `KAVU <batch> <v1> [v2 …]` / `DRY` | stores the readings (mean of 2–10 samples) as a manual measurement through the normal ingestion path, so rules, alerts, the device LEDs and history stay consistent; with one active batch the code may be left out; decimal commas accepted | `MZ-1: unyevu 14.93% (wastani wa 3) uko juu ya kigezo 13.5%. Endelea kukausha, kisha pima tena.` |
+| `HALI [batch]` / `STATUS` | latest moisture, time (EAT), status and open alerts of one or up to three active batches | `MZ-1: unyevu 13.2% (03/12 14:05) - Kigezo kimefikiwa` |
+| `SAWA [batch]` / `OK`, `ACK` | acknowledges the farmer's open alerts (idempotent per SMS) | `Tahadhari 2 zimepokelewa (MZ-1). …` |
+| `MSAADA` / `HELP`, anything else | list of commands | |
+
+* The reply language follows the keyword; help follows the account's language. Replies are
+  plain ASCII and split over the reply template's three variables on word boundaries.
+  "Criterion met" replies always say it is not proof that grain is safe.
+* **Identification** by the sender number on the account (`0712…`, `255712…`, `+255712…`
+  are equivalent). Unknown numbers are logged and get **no** reply (no credit spent).
+* **Security**: generic webhook requires `X-KS-Signature: sha256=HMAC(secret, "<ts>.<body>")`
+  with a timestamp within 5 minutes; the Huawei adapter requires the secret as the
+  callback `token`. Each number may send `KS_SMS_INBOUND_MAX_PER_HOUR` commands per hour.
+  Replays of the same provider message id return the first reply and do nothing else.
+* **Log** (`sms_messages`): direction, provider, message id, keyed hash and masked form of the
+  number, command, outcome, reply and its delivery status (`PENDING`/`SENT`/`FAILED`, or
+  `NOT_SENT` when no outbound provider is configured; the generic webhook also returns the
+  reply so a gateway can deliver it itself).
+* `GET /notifications/channels` reports `sms_commands.available` and the number, and
+  Settings shows farmers the commands.
 
 ## Insights and assistant (Huawei ModelArts)
 
@@ -164,6 +200,27 @@ are stored masked in the outbox. The alert detail page shows delivery status.
   removed; network/5xx → exponential backoff; 401 → pause until sign-in; 409 → *conflict*
   (user retries or discards); other 4xx → *failed* with message. Measurements for an
   offline-created batch wait for that batch (`dependsOn`).
+* **Prepared for offline** (`features/offline/prepare.ts`): right after sign-in the main
+  screens are cached; three seconds later (and on every reconnect, at most every 30 min) the
+  farmer's active batches (up to 10: detail, insights, inspections, measurements unless
+  *Data Saver* is on), crop criteria and active alerts (up to 20) are fetched into the read
+  cache and the batch pages are cached by the service worker together with their scripts.
+* **Provisional advice offline** (`lib/rules/offline-engine.ts`): the app keeps
+  `GET /rules/offline-pack` (message texts, crop names and current criteria, all owned by the
+  server). An assessment or manual reading saved offline is evaluated on the phone with the
+  same moisture, invalid-value and sample-spread rules, in integer hundredths with
+  round-half-even to match Python `Decimal`. `shared/rules/moisture-vectors.json`, generated
+  from the server engine (`python -m app.rules.offline_pack --write ../../shared/rules`), is
+  checked by both pytest and vitest. Results are labelled *provisional*; alerts are only
+  created by the server when the reading syncs.
+* **Alert actions offline**: acknowledge, resolve and notes are queued with a
+  `client_action_id` (unique, so a replay is a no-op) and `client_recorded_at` (kept when
+  within 30 days back / 5 minutes ahead); a queued acknowledgement for an alert that was
+  resolved meanwhile is dropped. The timeline marks actions "recorded offline".
+* **Sliding sign-in**: the session cookie is renewed (same CSRF value, same original sign-in
+  time) when it is older than `KS_SESSION_RENEW_AFTER_MINUTES`; it expires after
+  `KS_ACCESS_TOKEN_MINUTES` (7 days) without use and after `KS_SESSION_ABSOLUTE_DAYS` (30) in
+  any case. Logout-everywhere and password change still revoke at once (`token_version`).
 * TanStack Query runs with `networkMode: "always"` because offline behaviour is handled by
   the app (the library default would pause requests offline).
 * **No credentials stored**: the session JWT is an HttpOnly cookie; IndexedDB holds only the

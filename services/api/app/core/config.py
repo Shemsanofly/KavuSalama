@@ -26,7 +26,14 @@ class Settings(BaseSettings):
     # --- Authentication -------------------------------------------------------------------
     jwt_secret: str = DEV_SECRET_PLACEHOLDER
     jwt_algorithm: str = "HS256"
-    access_token_minutes: int = 60 * 12
+    # Sliding session: a sign-in stays valid while the user keeps coming back at least once
+    # every `access_token_minutes` (farmers on intermittent networks may be offline for days),
+    # and the cookie is renewed at most every `session_renew_after_minutes`. After
+    # `session_absolute_days` the user must enter the password again. Logout-everywhere and
+    # password changes still revoke every session immediately (token_version).
+    access_token_minutes: int = 60 * 24 * 7
+    session_renew_after_minutes: int = 60
+    session_absolute_days: int = 30
     cookie_secure: bool = False  # MUST be true behind HTTPS in production
     cookie_samesite: Literal["lax", "strict", "none"] = "lax"
     cookie_domain: str | None = None
@@ -72,6 +79,18 @@ class Settings(BaseSettings):
     huawei_sms_sender: str = ""  # channel number ("from") of the SMS application
     huawei_sms_template_id: str = ""
     huawei_sms_status_callback: str = ""
+    # Template for replies to SMS commands: three text variables, e.g.
+    # "KavuSalama: ${TXT_1}${TXT_2}${TXT_3}" (each up to sms_param_max_len characters).
+    huawei_sms_reply_template_id: str = ""
+
+    # --- Two-way SMS (basic phones, no internet) -------------------------------------------
+    # Farmers text commands such as "KAVU MZ-123 13.2 13.5" to a number. Inbound SMS arrives
+    # through a webhook: a generic signed webhook (for a local SMS aggregator) or the Huawei
+    # Cloud uplink-SMS callback (only where Huawei offers inbound SMS). Off by default.
+    sms_inbound_enabled: bool = False
+    sms_inbound_secret: str = ""  # HMAC key (generic webhook) / callback token (Huawei)
+    sms_inbound_number: str = ""  # the number farmers text, shown in the app
+    sms_inbound_max_per_hour: int = 20  # per phone number; protects SMS credit
 
     # --- Optional AI (Huawei ModelArts) ---------------------------------------------------
     ai_enabled: bool = False  # spoilage-risk prediction: disabled until a validated model exists
@@ -132,6 +151,14 @@ class Settings(BaseSettings):
             ]
         ):
             problems.append("KS_HUAWEI_SMS_* settings are required when KS_SMS_PROVIDER=huawei")
+        if self.sms_inbound_enabled and len(self.sms_inbound_secret) < 24:
+            problems.append("KS_SMS_INBOUND_SECRET must be 24+ characters when inbound SMS is on")
+        if (
+            self.sms_inbound_enabled
+            and self.sms_provider == "huawei"
+            and not self.huawei_sms_reply_template_id
+        ):
+            problems.append("KS_HUAWEI_SMS_REPLY_TEMPLATE_ID is required for SMS command replies")
         if problems:
             raise RuntimeError("Unsafe production configuration: " + "; ".join(problems))
 

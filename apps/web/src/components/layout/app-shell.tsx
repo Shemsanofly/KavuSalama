@@ -24,11 +24,14 @@ import { useEffect, useState } from "react";
 import { Logo } from "@/components/common/logo";
 import { LoadingBlock } from "@/components/common/states";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
+import { useOfflinePreparation } from "@/features/offline/prepare";
+import { useOfflineRulesPack } from "@/features/offline/provisional";
 import { api } from "@/lib/api/client";
 import type { Lang, Page, Alert, Role } from "@/lib/api/types";
 import { useI18n, type TKey } from "@/lib/i18n";
 import { useSession } from "@/lib/session";
 import { cn } from "@/lib/utils";
+
 import { OfflineBanner, SyncIndicator } from "./sync-indicator";
 
 /** `mobile`: show in the phone bottom bar (true = every role in `roles`, or only the listed roles).
@@ -193,6 +196,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const [menuOpen, setMenuOpen] = useState(false);
   const { data: alertCount } = useActiveAlertCount(status === "authenticated");
+  useOfflineRulesPack(); // keep the moisture rules on this device for offline advice
 
   useEffect(() => {
     if (status === "unauthenticated") {
@@ -200,18 +204,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     }
   }, [status, router, pathname]);
 
-  // Ask the service worker to keep the main screens available offline.
-  useEffect(() => {
-    if (status !== "authenticated" || !("serviceWorker" in navigator)) return;
-    navigator.serviceWorker.ready
-      .then((reg) =>
-        reg.active?.postMessage({
-          type: "WARM",
-          urls: ["/dashboard", "/batches", "/batches/new", "/monitoring", "/alerts", "/reports", "/settings"],
-        }),
-      )
-      .catch(() => undefined);
-  }, [status]);
+  // Keep the main screens and the active batches available offline.
+  useOfflinePreparation(status === "authenticated" ? user : null);
 
   if (status !== "authenticated" || !user) {
     return (

@@ -103,12 +103,14 @@ def _huawei_client() -> HuaweiSmsClient:
     )
 
 
-def _send(provider: str, phone: str, params: list[str]) -> SmsResult:
+def _send(
+    provider: str, phone: str, params: list[str], template_id: str | None = None
+) -> SmsResult:
     if provider == "console":
         log.info("sms_console", to=mask_phone(phone), text=" | ".join(params))
         return SmsResult(True, message_id="console")
     if provider == "huawei":
-        return _huawei_client().send(phone, params)
+        return _huawei_client().send(phone, params, template_id=template_id)
     return SmsResult(False, code="disabled")
 
 

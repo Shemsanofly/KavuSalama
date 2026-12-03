@@ -98,3 +98,13 @@ jobs:
       - name: Playwright
         working-directory: apps/web
         run: pnpm e2e
+
+  firmware-logic:
+    name: Firmware local-rules test (host)
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: firmware/esp32
+    steps:
+      - uses: actions/checkout@v4
+      - run: g++ -std=c++17 -Wall -Werror -Isrc test/local_rules_test.cpp -o local_rules_test && ./local_rules_test

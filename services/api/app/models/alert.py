@@ -90,6 +90,9 @@ class AlertAction(UUIDPk, Base):
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, default=utcnow
     )
+    # Offline actions: idempotency key from the phone, and when the person acted there.
+    client_action_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), unique=True)
+    client_recorded_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
     alert: Mapped[Alert] = relationship(back_populates="actions")
     user = relationship("User")

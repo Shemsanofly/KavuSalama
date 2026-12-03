@@ -7,7 +7,7 @@
  * - Background Sync is not used: support is limited (Chromium only). The app syncs its
  *   outbox when it is open and online.
  */
-const VERSION = "ks-v1";
+const VERSION = "ks-v2";
 const SHELL_CACHE = `${VERSION}-shell`;
 const PAGE_CACHE = `${VERSION}-pages`;
 const STATIC_CACHE = `${VERSION}-static`;
@@ -20,11 +20,36 @@ const PRECACHE = [
   "/icons/icon-512.png",
 ];
 
+/* A cached page is only usable offline if its JavaScript and CSS are cached too: pages
+ * warmed in the background were never opened, so their chunks were never requested. */
+const ASSET_RE = /\/_next\/static\/[^"'\s\\]+/g;
+
+async function cacheAssetsOf(response) {
+  try {
+    const html = await response.clone().text();
+    const assets = [...new Set(html.match(ASSET_RE) || [])];
+    const cache = await caches.open(STATIC_CACHE);
+    await Promise.all(
+      assets.map(async (path) => {
+        if (await cache.match(path)) return;
+        const r = await fetch(path);
+        if (r.ok) await cache.put(path, r);
+      }),
+    );
+  } catch {
+    /* best effort */
+  }
+}
+
 self.addEventListener("install", (event) => {
   event.waitUntil(
     caches
       .open(SHELL_CACHE)
-      .then((cache) => cache.addAll(PRECACHE))
+      .then(async (cache) => {
+        await cache.addAll(PRECACHE);
+        const offline = await cache.match("/offline");
+        if (offline) await cacheAssetsOf(offline);
+      })
       .then(() => self.skipWaiting()),
   );
 });
@@ -115,6 +140,7 @@ self.addEventListener("message", (event) => {
         .map((u) =>
           fetch(u, { credentials: "same-origin" })
             .then((r) => cachePage(new Request(new URL(u, self.location.origin)), r))
+            .then((r) => (r.ok && isHtml(r) ? cacheAssetsOf(r) : undefined))
             .catch(() => undefined),
         ),
     ),

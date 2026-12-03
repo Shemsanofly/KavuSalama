@@ -2,7 +2,8 @@
 
 import uuid
 from collections.abc import Iterable
-from datetime import UTC, datetime
+from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
@@ -118,54 +119,98 @@ def clear_conditions(
     return len(alerts)
 
 
-def acknowledge(db: Session, alert: Alert, user: User, note: str | None) -> Alert:
-    if alert.status == AlertStatus.RESOLVED:
-        raise bad_request("alert_resolved", "This alert is already resolved")
-    if alert.status == AlertStatus.OPEN:
-        alert.status = AlertStatus.ACKNOWLEDGED
-        alert.acknowledged_at = datetime.now(UTC)
-        alert.acknowledged_by_id = user.id
-        db.add(
-            AlertAction(
-                alert_id=alert.id,
-                user_id=user.id,
-                action_type=AlertActionType.ACKNOWLEDGED,
-                note=note,
-            )
-        )
-    elif note:
-        db.add(
-            AlertAction(
-                alert_id=alert.id, user_id=user.id, action_type=AlertActionType.NOTE, note=note
-            )
-        )
-    return alert
+@dataclass(frozen=True)
+class ClientAction:
+    """An action recorded on a phone (possibly offline) and synced later."""
+
+    action_id: uuid.UUID | None = None
+    recorded_at: datetime | None = None
 
 
-def resolve(db: Session, alert: Alert, user: User, note: str | None) -> Alert:
-    if alert.status == AlertStatus.RESOLVED:
-        raise bad_request("alert_resolved", "This alert is already resolved")
-    now = datetime.now(UTC)
-    if alert.acknowledged_at is None:
-        alert.acknowledged_at = now
-        alert.acknowledged_by_id = user.id
-    alert.status = AlertStatus.RESOLVED
-    alert.resolved_at = now
-    alert.resolved_by_id = user.id
-    db.add(
-        AlertAction(
-            alert_id=alert.id, user_id=user.id, action_type=AlertActionType.RESOLVED, note=note
-        )
-    )
-    return alert
+NO_CLIENT = ClientAction()
+MAX_CLIENT_AGE = timedelta(days=30)
 
 
-def add_note(db: Session, alert: Alert, user: User, note: str, corrective: bool) -> AlertAction:
-    action = AlertAction(
+def _replayed(db: Session, client: ClientAction) -> AlertAction | None:
+    if client.action_id is None:
+        return None
+    return db.scalar(select(AlertAction).where(AlertAction.client_action_id == client.action_id))
+
+
+def _recorded_at(client: ClientAction, now: datetime) -> datetime | None:
+    """The phone's time of the action, kept only when plausible (not future, not too old)."""
+    t = client.recorded_at
+    if t is None:
+        return None
+    if t.tzinfo is None:
+        t = t.replace(tzinfo=UTC)
+    return t if now - MAX_CLIENT_AGE <= t <= now + timedelta(minutes=5) else None
+
+
+def _action(alert, user, action_type, note, client: ClientAction, now: datetime) -> AlertAction:
+    return AlertAction(
         alert_id=alert.id,
         user_id=user.id,
-        action_type=AlertActionType.CORRECTIVE_ACTION if corrective else AlertActionType.NOTE,
+        action_type=action_type,
         note=note,
+        client_action_id=client.action_id,
+        client_recorded_at=_recorded_at(client, now),
     )
+
+
+def acknowledge(
+    db: Session, alert: Alert, user: User, note: str | None, client: ClientAction = NO_CLIENT
+) -> Alert:
+    if _replayed(db, client):
+        return alert  # the same offline action was already synced
+    if alert.status == AlertStatus.RESOLVED:
+        if client.action_id is not None:
+            return alert  # resolved meanwhile: the queued acknowledgement is no longer needed
+        raise bad_request("alert_resolved", "This alert is already resolved")
+    now = datetime.now(UTC)
+    if alert.status == AlertStatus.OPEN:
+        alert.status = AlertStatus.ACKNOWLEDGED
+        alert.acknowledged_at = _recorded_at(client, now) or now
+        alert.acknowledged_by_id = user.id
+        db.add(_action(alert, user, AlertActionType.ACKNOWLEDGED, note, client, now))
+    elif note:
+        db.add(_action(alert, user, AlertActionType.NOTE, note, client, now))
+    return alert
+
+
+def resolve(
+    db: Session, alert: Alert, user: User, note: str | None, client: ClientAction = NO_CLIENT
+) -> Alert:
+    if _replayed(db, client):
+        return alert
+    if alert.status == AlertStatus.RESOLVED:
+        if client.action_id is not None:
+            return alert
+        raise bad_request("alert_resolved", "This alert is already resolved")
+    now = datetime.now(UTC)
+    when = _recorded_at(client, now) or now
+    if alert.acknowledged_at is None:
+        alert.acknowledged_at = when
+        alert.acknowledged_by_id = user.id
+    alert.status = AlertStatus.RESOLVED
+    alert.resolved_at = when
+    alert.resolved_by_id = user.id
+    db.add(_action(alert, user, AlertActionType.RESOLVED, note, client, now))
+    return alert
+
+
+def add_note(
+    db: Session,
+    alert: Alert,
+    user: User,
+    note: str,
+    corrective: bool,
+    client: ClientAction = NO_CLIENT,
+) -> AlertAction:
+    existing = _replayed(db, client)
+    if existing:
+        return existing
+    action_type = AlertActionType.CORRECTIVE_ACTION if corrective else AlertActionType.NOTE
+    action = _action(alert, user, action_type, note, client, datetime.now(UTC))
     db.add(action)
     return action

@@ -16,7 +16,7 @@ export interface CacheEntry {
   savedAt: number;
 }
 
-export type OutboxKind = "create_batch" | "manual_measurement" | "update_batch";
+export type OutboxKind = "create_batch" | "manual_measurement" | "update_batch" | "alert_action";
 export type OutboxStatus = "pending" | "syncing" | "failed" | "conflict";
 
 export interface OutboxItem {

@@ -1,0 +1,815 @@
+[
+  {
+    "name": "single above",
+    "criteria": {
+      "crop_type": "MAIZE",
+      "version": 1,
+      "max_storage_moisture_pct": "13.5",
+      "moisture_valid_min_pct": "6",
+      "moisture_valid_max_pct": "35",
+      "moisture_sample_spread_pct": "2.0"
+    },
+    "input": {
+      "moisture": "16.2"
+    },
+    "expected": [
+      {
+        "rule_code": "MOISTURE_ABOVE_CRITERION",
+        "status": "CONTINUE_DRYING",
+        "severity": "WARNING",
+        "raises_alert": true,
+        "title": {
+          "sw": "Unyevu wa nafaka uko juu ya kigezo cha kuhifadhi",
+          "en": "Grain moisture above storage criterion"
+        },
+        "explanation": {
+          "sw": "Unyevu wa nafaka uliopimwa ni 16.2%, juu ya kigezo cha kuhifadhi kilichowekwa cha 13.5% kwa mahindi.",
+          "en": "Measured grain moisture is 16.2%, above the configured storage criterion of 13.5% for maize."
+        },
+        "recommended_action": {
+          "sw": "Endelea kukausha nafaka, kisha pima unyevu tena kwa kipimo kilichorekebishwa kabla ya kuhifadhi.",
+          "en": "Continue drying the grain, then remeasure moisture with a calibrated meter before storage."
+        }
+      }
+    ]
+  },
+  {
+    "name": "single met",
+    "criteria": {
+      "crop_type": "MAIZE",
+      "version": 1,
+      "max_storage_moisture_pct": "13.5",
+      "moisture_valid_min_pct": "6",
+      "moisture_valid_max_pct": "35",
+      "moisture_sample_spread_pct": "2.0"
+    },
+    "input": {
+      "moisture": "13.1"
+    },
+    "expected": [
+      {
+        "rule_code": "MOISTURE_CRITERION_MET",
+        "status": "MOISTURE_CRITERION_MET",
+        "severity": "INFO",
+        "raises_alert": false,
+        "title": {
+          "sw": "Kigezo cha unyevu kimefikiwa",
+          "en": "Moisture criterion met"
+        },
+        "explanation": {
+          "sw": "Unyevu wa nafaka uliopimwa ni 13.1%, ndani ya kigezo cha kuhifadhi cha 13.5%. Hiki ni kipimo kimoja tu; hakithibitishi kuwa nafaka ni salama wala haina sumukuvu (aflatoksini).",
+          "en": "Measured grain moisture is 13.1%, within the configured storage criterion of 13.5%. This is one measurement only; it does not confirm that the grain is safe or free from aflatoxin."
+        },
+        "recommended_action": {
+          "sw": "Thibitisha kwa vipimo zaidi kutoka sehemu kadhaa za mzigo, na kagua mahitaji mengine ya uhifadhi: ghala safi, kavu na lenye hewa, udhibiti wa wadudu, na ukaguzi wa ukungu.",
+          "en": "Confirm with further measurements from several points in the batch, and check the other storage requirements: a clean, dry, ventilated store, pest control, and inspection for mould."
+        }
+      }
+    ]
+  },
+  {
+    "name": "boundary equals criterion",
+    "criteria": {
+      "crop_type": "MAIZE",
+      "version": 1,
+      "max_storage_moisture_pct": "13.5",
+      "moisture_valid_min_pct": "6",
+      "moisture_valid_max_pct": "35",
+      "moisture_sample_spread_pct": "2.0"
+    },
+    "input": {
+      "moisture": "13.5"
+    },
+    "expected": [
+      {
+        "rule_code": "MOISTURE_CRITERION_MET",
+        "status": "MOISTURE_CRITERION_MET",
+        "severity": "INFO",
+        "raises_alert": false,
+        "title": {
+          "sw": "Kigezo cha unyevu kimefikiwa",
+          "en": "Moisture criterion met"
+        },
+        "explanation": {
+          "sw": "Unyevu wa nafaka uliopimwa ni 13.5%, ndani ya kigezo cha kuhifadhi cha 13.5%. Hiki ni kipimo kimoja tu; hakithibitishi kuwa nafaka ni salama wala haina sumukuvu (aflatoksini).",
+          "en": "Measured grain moisture is 13.5%, within the configured storage criterion of 13.5%. This is one measurement only; it does not confirm that the grain is safe or free from aflatoxin."
+        },
+        "recommended_action": {
+          "sw": "Thibitisha kwa vipimo zaidi kutoka sehemu kadhaa za mzigo, na kagua mahitaji mengine ya uhifadhi: ghala safi, kavu na lenye hewa, udhibiti wa wadudu, na ukaguzi wa ukungu.",
+          "en": "Confirm with further measurements from several points in the batch, and check the other storage requirements: a clean, dry, ventilated store, pest control, and inspection for mould."
+        }
+      }
+    ]
+  },
+  {
+    "name": "just above criterion",
+    "criteria": {
+      "crop_type": "MAIZE",
+      "version": 1,
+      "max_storage_moisture_pct": "13.5",
+      "moisture_valid_min_pct": "6",
+      "moisture_valid_max_pct": "35",
+      "moisture_sample_spread_pct": "2.0"
+    },
+    "input": {
+      "moisture": "13.51"
+    },
+    "expected": [
+      {
+        "rule_code": "MOISTURE_ABOVE_CRITERION",
+        "status": "CONTINUE_DRYING",
+        "severity": "WARNING",
+        "raises_alert": true,
+        "title": {
+          "sw": "Unyevu wa nafaka uko juu ya kigezo cha kuhifadhi",
+          "en": "Grain moisture above storage criterion"
+        },
+        "explanation": {
+          "sw": "Unyevu wa nafaka uliopimwa ni 13.51%, juu ya kigezo cha kuhifadhi kilichowekwa cha 13.5% kwa mahindi.",
+          "en": "Measured grain moisture is 13.51%, above the configured storage criterion of 13.5% for maize."
+        },
+        "recommended_action": {
+          "sw": "Endelea kukausha nafaka, kisha pima unyevu tena kwa kipimo kilichorekebishwa kabla ya kuhifadhi.",
+          "en": "Continue drying the grain, then remeasure moisture with a calibrated meter before storage."
+        }
+      }
+    ]
+  },
+  {
+    "name": "half-even rounding down",
+    "criteria": {
+      "crop_type": "MAIZE",
+      "version": 1,
+      "max_storage_moisture_pct": "13.5",
+      "moisture_valid_min_pct": "6",
+      "moisture_valid_max_pct": "35",
+      "moisture_sample_spread_pct": "2.0"
+    },
+    "input": {
+      "moisture": "13.25"
+    },
+    "expected": [
+      {
+        "rule_code": "MOISTURE_CRITERION_MET",
+        "status": "MOISTURE_CRITERION_MET",
+        "severity": "INFO",
+        "raises_alert": false,
+        "title": {
+          "sw": "Kigezo cha unyevu kimefikiwa",
+          "en": "Moisture criterion met"
+        },
+        "explanation": {
+          "sw": "Unyevu wa nafaka uliopimwa ni 13.25%, ndani ya kigezo cha kuhifadhi cha 13.5%. Hiki ni kipimo kimoja tu; hakithibitishi kuwa nafaka ni salama wala haina sumukuvu (aflatoksini).",
+          "en": "Measured grain moisture is 13.25%, within the configured storage criterion of 13.5%. This is one measurement only; it does not confirm that the grain is safe or free from aflatoxin."
+        },
+        "recommended_action": {
+          "sw": "Thibitisha kwa vipimo zaidi kutoka sehemu kadhaa za mzigo, na kagua mahitaji mengine ya uhifadhi: ghala safi, kavu na lenye hewa, udhibiti wa wadudu, na ukaguzi wa ukungu.",
+          "en": "Confirm with further measurements from several points in the batch, and check the other storage requirements: a clean, dry, ventilated store, pest control, and inspection for mould."
+        }
+      }
+    ]
+  },
+  {
+    "name": "half-even rounding up",
+    "criteria": {
+      "crop_type": "MAIZE",
+      "version": 1,
+      "max_storage_moisture_pct": "13.5",
+      "moisture_valid_min_pct": "6",
+      "moisture_valid_max_pct": "35",
+      "moisture_sample_spread_pct": "2.0"
+    },
+    "input": {
+      "moisture": "13.35"
+    },
+    "expected": [
+      {
+        "rule_code": "MOISTURE_CRITERION_MET",
+        "status": "MOISTURE_CRITERION_MET",
+        "severity": "INFO",
+        "raises_alert": false,
+        "title": {
+          "sw": "Kigezo cha unyevu kimefikiwa",
+          "en": "Moisture criterion met"
+        },
+        "explanation": {
+          "sw": "Unyevu wa nafaka uliopimwa ni 13.35%, ndani ya kigezo cha kuhifadhi cha 13.5%. Hiki ni kipimo kimoja tu; hakithibitishi kuwa nafaka ni salama wala haina sumukuvu (aflatoksini).",
+          "en": "Measured grain moisture is 13.35%, within the configured storage criterion of 13.5%. This is one measurement only; it does not confirm that the grain is safe or free from aflatoxin."
+        },
+        "recommended_action": {
+          "sw": "Thibitisha kwa vipimo zaidi kutoka sehemu kadhaa za mzigo, na kagua mahitaji mengine ya uhifadhi: ghala safi, kavu na lenye hewa, udhibiti wa wadudu, na ukaguzi wa ukungu.",
+          "en": "Confirm with further measurements from several points in the batch, and check the other storage requirements: a clean, dry, ventilated store, pest control, and inspection for mould."
+        }
+      }
+    ]
+  },
+  {
+    "name": "invalid high",
+    "criteria": {
+      "crop_type": "MAIZE",
+      "version": 1,
+      "max_storage_moisture_pct": "13.5",
+      "moisture_valid_min_pct": "6",
+      "moisture_valid_max_pct": "35",
+      "moisture_sample_spread_pct": "2.0"
+    },
+    "input": {
+      "moisture": "40"
+    },
+    "expected": [
+      {
+        "rule_code": "MOISTURE_INVALID",
+        "status": "MOISTURE_INVALID",
+        "severity": "WARNING",
+        "raises_alert": true,
+        "title": {
+          "sw": "Kipimo cha unyevu si sahihi",
+          "en": "Invalid moisture reading"
+        },
+        "explanation": {
+          "sw": "Kipimo cha unyevu wa nafaka cha 40.0% kiko nje ya kiwango kinachowezekana (6.0–35.0%) kwa zao hili na kipimo hiki.",
+          "en": "The grain moisture reading of 40.0% is outside the plausible range (6.0–35.0%) for this crop and meter."
+        },
+        "recommended_action": {
+          "sw": "Pima unyevu wa nafaka tena. Hakikisha kipimo kimerekebishwa na kimewekwa kwa zao sahihi.",
+          "en": "Remeasure the grain moisture. Check that the meter is calibrated and set to the correct crop."
+        }
+      }
+    ]
+  },
+  {
+    "name": "invalid low",
+    "criteria": {
+      "crop_type": "MAIZE",
+      "version": 1,
+      "max_storage_moisture_pct": "13.5",
+      "moisture_valid_min_pct": "6",
+      "moisture_valid_max_pct": "35",
+      "moisture_sample_spread_pct": "2.0"
+    },
+    "input": {
+      "moisture": "5.99"
+    },
+    "expected": [
+      {
+        "rule_code": "MOISTURE_INVALID",
+        "status": "MOISTURE_INVALID",
+        "severity": "WARNING",
+        "raises_alert": true,
+        "title": {
+          "sw": "Kipimo cha unyevu si sahihi",
+          "en": "Invalid moisture reading"
+        },
+        "explanation": {
+          "sw": "Kipimo cha unyevu wa nafaka cha 5.99% kiko nje ya kiwango kinachowezekana (6.0–35.0%) kwa zao hili na kipimo hiki.",
+          "en": "The grain moisture reading of 5.99% is outside the plausible range (6.0–35.0%) for this crop and meter."
+        },
+        "recommended_action": {
+          "sw": "Pima unyevu wa nafaka tena. Hakikisha kipimo kimerekebishwa na kimewekwa kwa zao sahihi.",
+          "en": "Remeasure the grain moisture. Check that the meter is calibrated and set to the correct crop."
+        }
+      }
+    ]
+  },
+  {
+    "name": "valid minimum",
+    "criteria": {
+      "crop_type": "MAIZE",
+      "version": 1,
+      "max_storage_moisture_pct": "13.5",
+      "moisture_valid_min_pct": "6",
+      "moisture_valid_max_pct": "35",
+      "moisture_sample_spread_pct": "2.0"
+    },
+    "input": {
+      "moisture": "6"
+    },
+    "expected": [
+      {
+        "rule_code": "MOISTURE_CRITERION_MET",
+        "status": "MOISTURE_CRITERION_MET",
+        "severity": "INFO",
+        "raises_alert": false,
+        "title": {
+          "sw": "Kigezo cha unyevu kimefikiwa",
+          "en": "Moisture criterion met"
+        },
+        "explanation": {
+          "sw": "Unyevu wa nafaka uliopimwa ni 6.0%, ndani ya kigezo cha kuhifadhi cha 13.5%. Hiki ni kipimo kimoja tu; hakithibitishi kuwa nafaka ni salama wala haina sumukuvu (aflatoksini).",
+          "en": "Measured grain moisture is 6.0%, within the configured storage criterion of 13.5%. This is one measurement only; it does not confirm that the grain is safe or free from aflatoxin."
+        },
+        "recommended_action": {
+          "sw": "Thibitisha kwa vipimo zaidi kutoka sehemu kadhaa za mzigo, na kagua mahitaji mengine ya uhifadhi: ghala safi, kavu na lenye hewa, udhibiti wa wadudu, na ukaguzi wa ukungu.",
+          "en": "Confirm with further measurements from several points in the batch, and check the other storage requirements: a clean, dry, ventilated store, pest control, and inspection for mould."
+        }
+      }
+    ]
+  },
+  {
+    "name": "uneven spread and above",
+    "criteria": {
+      "crop_type": "MAIZE",
+      "version": 1,
+      "max_storage_moisture_pct": "13.5",
+      "moisture_valid_min_pct": "6",
+      "moisture_valid_max_pct": "35",
+      "moisture_sample_spread_pct": "2.0"
+    },
+    "input": {
+      "samples": [
+        "13.0",
+        "13.2",
+        "15.6"
+      ]
+    },
+    "expected": [
+      {
+        "rule_code": "MOISTURE_ABOVE_CRITERION",
+        "status": "CONTINUE_DRYING",
+        "severity": "WARNING",
+        "raises_alert": true,
+        "title": {
+          "sw": "Unyevu wa nafaka uko juu ya kigezo cha kuhifadhi",
+          "en": "Grain moisture above storage criterion"
+        },
+        "explanation": {
+          "sw": "Unyevu wa nafaka uliopimwa ni 13.93%, juu ya kigezo cha kuhifadhi kilichowekwa cha 13.5% kwa mahindi.",
+          "en": "Measured grain moisture is 13.93%, above the configured storage criterion of 13.5% for maize."
+        },
+        "recommended_action": {
+          "sw": "Endelea kukausha nafaka, kisha pima unyevu tena kwa kipimo kilichorekebishwa kabla ya kuhifadhi.",
+          "en": "Continue drying the grain, then remeasure moisture with a calibrated meter before storage."
+        }
+      },
+      {
+        "rule_code": "MOISTURE_UNEVEN",
+        "status": "CONTINUE_DRYING",
+        "severity": "WARNING",
+        "raises_alert": true,
+        "title": {
+          "sw": "Unyevu unatofautiana kati ya sampuli",
+          "en": "Grain moisture varies between samples"
+        },
+        "explanation": {
+          "sw": "Sampuli 3 zilipimwa: chini 13.0%, juu 15.6%, wastani 13.93% (kigezo 13.5%). Tofauti hii inaonyesha baadhi ya sehemu za mzigo bado zina unyevu zaidi kuliko nyingine.",
+          "en": "3 samples were measured: lowest 13.0%, highest 15.6%, average 13.93% (criterion 13.5%). This difference shows that parts of the batch are still wetter than others."
+        },
+        "recommended_action": {
+          "sw": "Geuza na changanya nafaka, kausha zaidi sehemu zenye unyevu, kisha pima sampuli tena kutoka sehemu tofauti za mzigo.",
+          "en": "Turn and mix the grain, dry the wetter portions further, then sample again from different parts of the batch."
+        }
+      }
+    ]
+  },
+  {
+    "name": "hidden wet pocket",
+    "criteria": {
+      "crop_type": "MAIZE",
+      "version": 1,
+      "max_storage_moisture_pct": "13.5",
+      "moisture_valid_min_pct": "6",
+      "moisture_valid_max_pct": "35",
+      "moisture_sample_spread_pct": "2.0"
+    },
+    "input": {
+      "samples": [
+        "13.0",
+        "13.2",
+        "14.0"
+      ]
+    },
+    "expected": [
+      {
+        "rule_code": "MOISTURE_CRITERION_MET",
+        "status": "MOISTURE_CRITERION_MET",
+        "severity": "INFO",
+        "raises_alert": false,
+        "title": {
+          "sw": "Kigezo cha unyevu kimefikiwa",
+          "en": "Moisture criterion met"
+        },
+        "explanation": {
+          "sw": "Unyevu wa nafaka uliopimwa ni 13.4%, ndani ya kigezo cha kuhifadhi cha 13.5%. Hiki ni kipimo kimoja tu; hakithibitishi kuwa nafaka ni salama wala haina sumukuvu (aflatoksini).",
+          "en": "Measured grain moisture is 13.4%, within the configured storage criterion of 13.5%. This is one measurement only; it does not confirm that the grain is safe or free from aflatoxin."
+        },
+        "recommended_action": {
+          "sw": "Thibitisha kwa vipimo zaidi kutoka sehemu kadhaa za mzigo, na kagua mahitaji mengine ya uhifadhi: ghala safi, kavu na lenye hewa, udhibiti wa wadudu, na ukaguzi wa ukungu.",
+          "en": "Confirm with further measurements from several points in the batch, and check the other storage requirements: a clean, dry, ventilated store, pest control, and inspection for mould."
+        }
+      },
+      {
+        "rule_code": "MOISTURE_UNEVEN",
+        "status": "CONTINUE_DRYING",
+        "severity": "WARNING",
+        "raises_alert": true,
+        "title": {
+          "sw": "Unyevu unatofautiana kati ya sampuli",
+          "en": "Grain moisture varies between samples"
+        },
+        "explanation": {
+          "sw": "Sampuli 3 zilipimwa: chini 13.0%, juu 14.0%, wastani 13.4% (kigezo 13.5%). Tofauti hii inaonyesha baadhi ya sehemu za mzigo bado zina unyevu zaidi kuliko nyingine.",
+          "en": "3 samples were measured: lowest 13.0%, highest 14.0%, average 13.4% (criterion 13.5%). This difference shows that parts of the batch are still wetter than others."
+        },
+        "recommended_action": {
+          "sw": "Geuza na changanya nafaka, kausha zaidi sehemu zenye unyevu, kisha pima sampuli tena kutoka sehemu tofauti za mzigo.",
+          "en": "Turn and mix the grain, dry the wetter portions further, then sample again from different parts of the batch."
+        }
+      }
+    ]
+  },
+  {
+    "name": "even and met",
+    "criteria": {
+      "crop_type": "MAIZE",
+      "version": 1,
+      "max_storage_moisture_pct": "13.5",
+      "moisture_valid_min_pct": "6",
+      "moisture_valid_max_pct": "35",
+      "moisture_sample_spread_pct": "2.0"
+    },
+    "input": {
+      "samples": [
+        "13.1",
+        "13.3",
+        "13.2"
+      ]
+    },
+    "expected": [
+      {
+        "rule_code": "MOISTURE_CRITERION_MET",
+        "status": "MOISTURE_CRITERION_MET",
+        "severity": "INFO",
+        "raises_alert": false,
+        "title": {
+          "sw": "Kigezo cha unyevu kimefikiwa",
+          "en": "Moisture criterion met"
+        },
+        "explanation": {
+          "sw": "Unyevu wa nafaka uliopimwa ni 13.2%, ndani ya kigezo cha kuhifadhi cha 13.5%. Hiki ni kipimo kimoja tu; hakithibitishi kuwa nafaka ni salama wala haina sumukuvu (aflatoksini).",
+          "en": "Measured grain moisture is 13.2%, within the configured storage criterion of 13.5%. This is one measurement only; it does not confirm that the grain is safe or free from aflatoxin."
+        },
+        "recommended_action": {
+          "sw": "Thibitisha kwa vipimo zaidi kutoka sehemu kadhaa za mzigo, na kagua mahitaji mengine ya uhifadhi: ghala safi, kavu na lenye hewa, udhibiti wa wadudu, na ukaguzi wa ukungu.",
+          "en": "Confirm with further measurements from several points in the batch, and check the other storage requirements: a clean, dry, ventilated store, pest control, and inspection for mould."
+        }
+      }
+    ]
+  },
+  {
+    "name": "even and above",
+    "criteria": {
+      "crop_type": "MAIZE",
+      "version": 1,
+      "max_storage_moisture_pct": "13.5",
+      "moisture_valid_min_pct": "6",
+      "moisture_valid_max_pct": "35",
+      "moisture_sample_spread_pct": "2.0"
+    },
+    "input": {
+      "samples": [
+        "14.0",
+        "14.5",
+        "15.0"
+      ]
+    },
+    "expected": [
+      {
+        "rule_code": "MOISTURE_ABOVE_CRITERION",
+        "status": "CONTINUE_DRYING",
+        "severity": "WARNING",
+        "raises_alert": true,
+        "title": {
+          "sw": "Unyevu wa nafaka uko juu ya kigezo cha kuhifadhi",
+          "en": "Grain moisture above storage criterion"
+        },
+        "explanation": {
+          "sw": "Unyevu wa nafaka uliopimwa ni 14.5%, juu ya kigezo cha kuhifadhi kilichowekwa cha 13.5% kwa mahindi.",
+          "en": "Measured grain moisture is 14.5%, above the configured storage criterion of 13.5% for maize."
+        },
+        "recommended_action": {
+          "sw": "Endelea kukausha nafaka, kisha pima unyevu tena kwa kipimo kilichorekebishwa kabla ya kuhifadhi.",
+          "en": "Continue drying the grain, then remeasure moisture with a calibrated meter before storage."
+        }
+      }
+    ]
+  },
+  {
+    "name": "mean rounds to hundredths",
+    "criteria": {
+      "crop_type": "MAIZE",
+      "version": 1,
+      "max_storage_moisture_pct": "13.5",
+      "moisture_valid_min_pct": "6",
+      "moisture_valid_max_pct": "35",
+      "moisture_sample_spread_pct": "2.0"
+    },
+    "input": {
+      "samples": [
+        "10.05",
+        "10.10",
+        "10.20"
+      ]
+    },
+    "expected": [
+      {
+        "rule_code": "MOISTURE_CRITERION_MET",
+        "status": "MOISTURE_CRITERION_MET",
+        "severity": "INFO",
+        "raises_alert": false,
+        "title": {
+          "sw": "Kigezo cha unyevu kimefikiwa",
+          "en": "Moisture criterion met"
+        },
+        "explanation": {
+          "sw": "Unyevu wa nafaka uliopimwa ni 10.12%, ndani ya kigezo cha kuhifadhi cha 13.5%. Hiki ni kipimo kimoja tu; hakithibitishi kuwa nafaka ni salama wala haina sumukuvu (aflatoksini).",
+          "en": "Measured grain moisture is 10.12%, within the configured storage criterion of 13.5%. This is one measurement only; it does not confirm that the grain is safe or free from aflatoxin."
+        },
+        "recommended_action": {
+          "sw": "Thibitisha kwa vipimo zaidi kutoka sehemu kadhaa za mzigo, na kagua mahitaji mengine ya uhifadhi: ghala safi, kavu na lenye hewa, udhibiti wa wadudu, na ukaguzi wa ukungu.",
+          "en": "Confirm with further measurements from several points in the batch, and check the other storage requirements: a clean, dry, ventilated store, pest control, and inspection for mould."
+        }
+      }
+    ]
+  },
+  {
+    "name": "mean exactly at criterion with wet sample",
+    "criteria": {
+      "crop_type": "MAIZE",
+      "version": 1,
+      "max_storage_moisture_pct": "13.5",
+      "moisture_valid_min_pct": "6",
+      "moisture_valid_max_pct": "35",
+      "moisture_sample_spread_pct": "2.0"
+    },
+    "input": {
+      "samples": [
+        "13.45",
+        "13.55"
+      ]
+    },
+    "expected": [
+      {
+        "rule_code": "MOISTURE_CRITERION_MET",
+        "status": "MOISTURE_CRITERION_MET",
+        "severity": "INFO",
+        "raises_alert": false,
+        "title": {
+          "sw": "Kigezo cha unyevu kimefikiwa",
+          "en": "Moisture criterion met"
+        },
+        "explanation": {
+          "sw": "Unyevu wa nafaka uliopimwa ni 13.5%, ndani ya kigezo cha kuhifadhi cha 13.5%. Hiki ni kipimo kimoja tu; hakithibitishi kuwa nafaka ni salama wala haina sumukuvu (aflatoksini).",
+          "en": "Measured grain moisture is 13.5%, within the configured storage criterion of 13.5%. This is one measurement only; it does not confirm that the grain is safe or free from aflatoxin."
+        },
+        "recommended_action": {
+          "sw": "Thibitisha kwa vipimo zaidi kutoka sehemu kadhaa za mzigo, na kagua mahitaji mengine ya uhifadhi: ghala safi, kavu na lenye hewa, udhibiti wa wadudu, na ukaguzi wa ukungu.",
+          "en": "Confirm with further measurements from several points in the batch, and check the other storage requirements: a clean, dry, ventilated store, pest control, and inspection for mould."
+        }
+      },
+      {
+        "rule_code": "MOISTURE_UNEVEN",
+        "status": "CONTINUE_DRYING",
+        "severity": "WARNING",
+        "raises_alert": true,
+        "title": {
+          "sw": "Unyevu unatofautiana kati ya sampuli",
+          "en": "Grain moisture varies between samples"
+        },
+        "explanation": {
+          "sw": "Sampuli 2 zilipimwa: chini 13.45%, juu 13.55%, wastani 13.5% (kigezo 13.5%). Tofauti hii inaonyesha baadhi ya sehemu za mzigo bado zina unyevu zaidi kuliko nyingine.",
+          "en": "2 samples were measured: lowest 13.45%, highest 13.55%, average 13.5% (criterion 13.5%). This difference shows that parts of the batch are still wetter than others."
+        },
+        "recommended_action": {
+          "sw": "Geuza na changanya nafaka, kausha zaidi sehemu zenye unyevu, kisha pima sampuli tena kutoka sehemu tofauti za mzigo.",
+          "en": "Turn and mix the grain, dry the wetter portions further, then sample again from different parts of the batch."
+        }
+      }
+    ]
+  },
+  {
+    "name": "spread exactly at limit",
+    "criteria": {
+      "crop_type": "MAIZE",
+      "version": 1,
+      "max_storage_moisture_pct": "13.5",
+      "moisture_valid_min_pct": "6",
+      "moisture_valid_max_pct": "35",
+      "moisture_sample_spread_pct": "2.0"
+    },
+    "input": {
+      "samples": [
+        "12.0",
+        "14.0"
+      ]
+    },
+    "expected": [
+      {
+        "rule_code": "MOISTURE_CRITERION_MET",
+        "status": "MOISTURE_CRITERION_MET",
+        "severity": "INFO",
+        "raises_alert": false,
+        "title": {
+          "sw": "Kigezo cha unyevu kimefikiwa",
+          "en": "Moisture criterion met"
+        },
+        "explanation": {
+          "sw": "Unyevu wa nafaka uliopimwa ni 13.0%, ndani ya kigezo cha kuhifadhi cha 13.5%. Hiki ni kipimo kimoja tu; hakithibitishi kuwa nafaka ni salama wala haina sumukuvu (aflatoksini).",
+          "en": "Measured grain moisture is 13.0%, within the configured storage criterion of 13.5%. This is one measurement only; it does not confirm that the grain is safe or free from aflatoxin."
+        },
+        "recommended_action": {
+          "sw": "Thibitisha kwa vipimo zaidi kutoka sehemu kadhaa za mzigo, na kagua mahitaji mengine ya uhifadhi: ghala safi, kavu na lenye hewa, udhibiti wa wadudu, na ukaguzi wa ukungu.",
+          "en": "Confirm with further measurements from several points in the batch, and check the other storage requirements: a clean, dry, ventilated store, pest control, and inspection for mould."
+        }
+      },
+      {
+        "rule_code": "MOISTURE_UNEVEN",
+        "status": "CONTINUE_DRYING",
+        "severity": "WARNING",
+        "raises_alert": true,
+        "title": {
+          "sw": "Unyevu unatofautiana kati ya sampuli",
+          "en": "Grain moisture varies between samples"
+        },
+        "explanation": {
+          "sw": "Sampuli 2 zilipimwa: chini 12.0%, juu 14.0%, wastani 13.0% (kigezo 13.5%). Tofauti hii inaonyesha baadhi ya sehemu za mzigo bado zina unyevu zaidi kuliko nyingine.",
+          "en": "2 samples were measured: lowest 12.0%, highest 14.0%, average 13.0% (criterion 13.5%). This difference shows that parts of the batch are still wetter than others."
+        },
+        "recommended_action": {
+          "sw": "Geuza na changanya nafaka, kausha zaidi sehemu zenye unyevu, kisha pima sampuli tena kutoka sehemu tofauti za mzigo.",
+          "en": "Turn and mix the grain, dry the wetter portions further, then sample again from different parts of the batch."
+        }
+      }
+    ]
+  },
+  {
+    "name": "mean invalid",
+    "criteria": {
+      "crop_type": "MAIZE",
+      "version": 1,
+      "max_storage_moisture_pct": "13.5",
+      "moisture_valid_min_pct": "6",
+      "moisture_valid_max_pct": "35",
+      "moisture_sample_spread_pct": "2.0"
+    },
+    "input": {
+      "samples": [
+        "3",
+        "4"
+      ]
+    },
+    "expected": [
+      {
+        "rule_code": "MOISTURE_INVALID",
+        "status": "MOISTURE_INVALID",
+        "severity": "WARNING",
+        "raises_alert": true,
+        "title": {
+          "sw": "Kipimo cha unyevu si sahihi",
+          "en": "Invalid moisture reading"
+        },
+        "explanation": {
+          "sw": "Kipimo cha unyevu wa nafaka cha 3.5% kiko nje ya kiwango kinachowezekana (6.0–35.0%) kwa zao hili na kipimo hiki.",
+          "en": "The grain moisture reading of 3.5% is outside the plausible range (6.0–35.0%) for this crop and meter."
+        },
+        "recommended_action": {
+          "sw": "Pima unyevu wa nafaka tena. Hakikisha kipimo kimerekebishwa na kimewekwa kwa zao sahihi.",
+          "en": "Remeasure the grain moisture. Check that the meter is calibrated and set to the correct crop."
+        }
+      }
+    ]
+  },
+  {
+    "name": "ten samples",
+    "criteria": {
+      "crop_type": "MAIZE",
+      "version": 1,
+      "max_storage_moisture_pct": "13.5",
+      "moisture_valid_min_pct": "6",
+      "moisture_valid_max_pct": "35",
+      "moisture_sample_spread_pct": "2.0"
+    },
+    "input": {
+      "samples": [
+        "12.0",
+        "12.1",
+        "12.2",
+        "12.3",
+        "12.4",
+        "12.5",
+        "12.6",
+        "12.7",
+        "12.8",
+        "12.9"
+      ]
+    },
+    "expected": [
+      {
+        "rule_code": "MOISTURE_CRITERION_MET",
+        "status": "MOISTURE_CRITERION_MET",
+        "severity": "INFO",
+        "raises_alert": false,
+        "title": {
+          "sw": "Kigezo cha unyevu kimefikiwa",
+          "en": "Moisture criterion met"
+        },
+        "explanation": {
+          "sw": "Unyevu wa nafaka uliopimwa ni 12.45%, ndani ya kigezo cha kuhifadhi cha 13.5%. Hiki ni kipimo kimoja tu; hakithibitishi kuwa nafaka ni salama wala haina sumukuvu (aflatoksini).",
+          "en": "Measured grain moisture is 12.45%, within the configured storage criterion of 13.5%. This is one measurement only; it does not confirm that the grain is safe or free from aflatoxin."
+        },
+        "recommended_action": {
+          "sw": "Thibitisha kwa vipimo zaidi kutoka sehemu kadhaa za mzigo, na kagua mahitaji mengine ya uhifadhi: ghala safi, kavu na lenye hewa, udhibiti wa wadudu, na ukaguzi wa ukungu.",
+          "en": "Confirm with further measurements from several points in the batch, and check the other storage requirements: a clean, dry, ventilated store, pest control, and inspection for mould."
+        }
+      }
+    ]
+  },
+  {
+    "name": "custom criterion",
+    "criteria": {
+      "crop_type": "MAIZE",
+      "version": 1,
+      "max_storage_moisture_pct": "12.5",
+      "moisture_valid_min_pct": "6",
+      "moisture_valid_max_pct": "35",
+      "moisture_sample_spread_pct": "1.5"
+    },
+    "input": {
+      "moisture": "13.0"
+    },
+    "expected": [
+      {
+        "rule_code": "MOISTURE_ABOVE_CRITERION",
+        "status": "CONTINUE_DRYING",
+        "severity": "WARNING",
+        "raises_alert": true,
+        "title": {
+          "sw": "Unyevu wa nafaka uko juu ya kigezo cha kuhifadhi",
+          "en": "Grain moisture above storage criterion"
+        },
+        "explanation": {
+          "sw": "Unyevu wa nafaka uliopimwa ni 13.0%, juu ya kigezo cha kuhifadhi kilichowekwa cha 12.5% kwa mahindi.",
+          "en": "Measured grain moisture is 13.0%, above the configured storage criterion of 12.5% for maize."
+        },
+        "recommended_action": {
+          "sw": "Endelea kukausha nafaka, kisha pima unyevu tena kwa kipimo kilichorekebishwa kabla ya kuhifadhi.",
+          "en": "Continue drying the grain, then remeasure moisture with a calibrated meter before storage."
+        }
+      }
+    ]
+  },
+  {
+    "name": "custom spread",
+    "criteria": {
+      "crop_type": "MAIZE",
+      "version": 1,
+      "max_storage_moisture_pct": "14.0",
+      "moisture_valid_min_pct": "6",
+      "moisture_valid_max_pct": "35",
+      "moisture_sample_spread_pct": "1.5"
+    },
+    "input": {
+      "samples": [
+        "12.0",
+        "13.6"
+      ]
+    },
+    "expected": [
+      {
+        "rule_code": "MOISTURE_CRITERION_MET",
+        "status": "MOISTURE_CRITERION_MET",
+        "severity": "INFO",
+        "raises_alert": false,
+        "title": {
+          "sw": "Kigezo cha unyevu kimefikiwa",
+          "en": "Moisture criterion met"
+        },
+        "explanation": {
+          "sw": "Unyevu wa nafaka uliopimwa ni 12.8%, ndani ya kigezo cha kuhifadhi cha 14.0%. Hiki ni kipimo kimoja tu; hakithibitishi kuwa nafaka ni salama wala haina sumukuvu (aflatoksini).",
+          "en": "Measured grain moisture is 12.8%, within the configured storage criterion of 14.0%. This is one measurement only; it does not confirm that the grain is safe or free from aflatoxin."
+        },
+        "recommended_action": {
+          "sw": "Thibitisha kwa vipimo zaidi kutoka sehemu kadhaa za mzigo, na kagua mahitaji mengine ya uhifadhi: ghala safi, kavu na lenye hewa, udhibiti wa wadudu, na ukaguzi wa ukungu.",
+          "en": "Confirm with further measurements from several points in the batch, and check the other storage requirements: a clean, dry, ventilated store, pest control, and inspection for mould."
+        }
+      },
+      {
+        "rule_code": "MOISTURE_UNEVEN",
+        "status": "CONTINUE_DRYING",
+        "severity": "WARNING",
+        "raises_alert": true,
+        "title": {
+          "sw": "Unyevu unatofautiana kati ya sampuli",
+          "en": "Grain moisture varies between samples"
+        },
+        "explanation": {
+          "sw": "Sampuli 2 zilipimwa: chini 12.0%, juu 13.6%, wastani 12.8% (kigezo 14.0%). Tofauti hii inaonyesha baadhi ya sehemu za mzigo bado zina unyevu zaidi kuliko nyingine.",
+          "en": "2 samples were measured: lowest 12.0%, highest 13.6%, average 12.8% (criterion 14.0%). This difference shows that parts of the batch are still wetter than others."
+        },
+        "recommended_action": {
+          "sw": "Geuza na changanya nafaka, kausha zaidi sehemu zenye unyevu, kisha pima sampuli tena kutoka sehemu tofauti za mzigo.",
+          "en": "Turn and mix the grain, dry the wetter portions further, then sample again from different parts of the batch."
+        }
+      }
+    ]
+  }
+]

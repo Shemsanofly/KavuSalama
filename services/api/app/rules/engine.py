@@ -108,6 +108,13 @@ def _fmt(value: Decimal | float | int) -> str:
     return format(d, "f")
 
 
+def _fmt_reading(value: Decimal | float | int) -> str:
+    """A measured value as recorded (two decimals at most, e.g. 13.51, 13.5, 16.0), so a
+    reading just above a limit never displays as equal to it."""
+    text = format(Decimal(str(value)).quantize(Decimal("0.01")), "f")
+    return text[:-1] if text.endswith("0") else text
+
+
 def _result(
     rule_code: str,
     status: EvaluationStatus,
@@ -186,7 +193,7 @@ def evaluate_moisture(
     if moisture_pct is None:
         return None
     params = {
-        "value": _fmt(moisture_pct),
+        "value": _fmt_reading(moisture_pct),
         "limit": _fmt(criteria.max_storage_moisture_pct),
         "min": _fmt(criteria.moisture_valid_min_pct),
         "max": _fmt(criteria.moisture_valid_max_pct),
@@ -220,6 +227,11 @@ def evaluate_moisture(
     )
 
 
+def mean_of_samples(samples: Sequence[Decimal]) -> Decimal:
+    """Average of handheld-meter samples, stored with two decimals (ROUND_HALF_EVEN)."""
+    return (sum(samples) / len(samples)).quantize(Decimal("0.01"))
+
+
 def evaluate_sample_spread(criteria: Criteria, samples: Sequence[Decimal]) -> RuleResult | None:
     """Uneven drying: samples of one assessment differ too much, or the average meets the
     criterion while the wettest sample does not (a wet pocket hidden by the average)."""
@@ -227,21 +239,21 @@ def evaluate_sample_spread(criteria: Criteria, samples: Sequence[Decimal]) -> Ru
     if len(valid) < 2:
         return None
     lo, hi = min(valid), max(valid)
-    mean = sum(valid) / len(valid)
+    mean = mean_of_samples(valid)
     spread = hi - lo
     hidden_wet = mean <= criteria.max_storage_moisture_pct < hi
     if spread <= criteria.moisture_sample_spread_pct and not hidden_wet:
         return None
     params = {
         "count": len(valid),
-        "min": _fmt(lo),
-        "max": _fmt(hi),
-        "mean": _fmt(mean),
-        "spread": _fmt(spread),
+        "min": _fmt_reading(lo),
+        "max": _fmt_reading(hi),
+        "mean": _fmt_reading(mean),
+        "spread": _fmt_reading(spread),
         "limit": _fmt(criteria.max_storage_moisture_pct),
     }
     reason = (
-        f"sample spread {params['spread']} > {_fmt(criteria.moisture_sample_spread_pct)}"
+        f"sample spread {params['spread']} > {_fmt_reading(criteria.moisture_sample_spread_pct)}"
         if spread > criteria.moisture_sample_spread_pct
         else f"max sample {params['max']} > criterion {params['limit']} >= mean {params['mean']}"
     )

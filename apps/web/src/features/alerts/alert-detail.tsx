@@ -1,47 +1,74 @@
 "use client";
 
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check, CheckCheck, Clock, MessageSquarePlus, MessageSquareText } from "lucide-react";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { Check, CheckCheck, Clock, CloudOff, MessageSquarePlus, MessageSquareText } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { toast } from "sonner";
 
-import { ErrorState, LoadingBlock } from "@/components/common/states";
+import { CachedDataNotice, ErrorState, LoadingBlock } from "@/components/common/states";
 import { AlertStatusBadge, SeverityBadge, SimulatedBadge, SourceBadge } from "@/components/common/status";
 import { Button } from "@/components/ui/button";
 import { Callout } from "@/components/ui/callout";
 import { Field } from "@/components/ui/field";
 import { Textarea } from "@/components/ui/input";
-import { api, ApiError } from "@/lib/api/client";
+import { api, ApiError, isNetworkError } from "@/lib/api/client";
 import type { AlertDetail } from "@/lib/api/types";
 import { formatDateTime, formatPct, formatTemp } from "@/lib/format";
 import { useI18n } from "@/lib/i18n";
+import { putCache } from "@/lib/offline/cache";
+import { useSync } from "@/lib/offline/sync-provider";
+import { enqueue } from "@/lib/offline/sync";
+import { useCachedQuery } from "@/lib/queries";
 import { useSession } from "@/lib/session";
+import { uuid } from "@/lib/utils";
+
+type ActionKind = "acknowledge" | "resolve" | "note";
 
 export function AlertDetailPanel({ alertId }: { alertId: string }) {
   const { t, tx, pick, lang } = useI18n();
   const { user } = useSession();
   const qc = useQueryClient();
   const [note, setNote] = useState("");
-  const query = useQuery({
-    queryKey: ["alert", alertId],
-    queryFn: () => api.get<AlertDetail>(`/alerts/${alertId}`),
-  });
+  const path = `/alerts/${alertId}`;
+  const query = useCachedQuery<AlertDetail>(["alert", alertId], path);
+  const { items: outbox } = useSync();
+  const queued = outbox.filter((i) => i.kind === "alert_action" && i.path.startsWith(`${path}/`));
+  const queuedKinds = new Set(queued.map((i) => i.path.slice(path.length + 1)));
   const refresh = () => {
     void qc.invalidateQueries({ queryKey: ["alerts"] });
     void qc.invalidateQueries({ queryKey: ["alerts-count"] });
     void qc.invalidateQueries({ queryKey: ["dashboard"] });
   };
+  // Actions carry an id and the phone's time, so they can be queued offline and synced once.
   const act = useMutation({
-    mutationFn: async (kind: "acknowledge" | "resolve" | "note") => {
-      if (kind === "note") return api.post<AlertDetail>(`/alerts/${alertId}/actions`, { note });
-      return api.patch<AlertDetail>(`/alerts/${alertId}/${kind}`, { note: note.trim() || null });
+    mutationFn: async (kind: ActionKind): Promise<{ queued: boolean }> => {
+      const id = uuid();
+      const offline = { client_action_id: id, client_recorded_at: new Date().toISOString() };
+      const target = kind === "note" ? `${path}/actions` : `${path}/${kind}`;
+      const method = kind === "note" ? ("POST" as const) : ("PATCH" as const);
+      const body = kind === "note" ? { note, ...offline } : { note: note.trim() || null, ...offline };
+      const queue = async () => {
+        const label = `${query.data ? pick(query.data.title) : alertId} · ${t(`alerts.${kind === "note" ? "addNote" : kind}`)}`;
+        await enqueue({ id, userId: user!.id, kind: "alert_action", path: target, body, label, method });
+        return { queued: true };
+      };
+      if (!navigator.onLine) return queue();
+      try {
+        const data = kind === "note" ? await api.post<AlertDetail>(target, body) : await api.patch<AlertDetail>(target, body);
+        if (user) await putCache(user.id, path, data);
+        return { queued: false };
+      } catch (err) {
+        if (isNetworkError(err) && user) return queue();
+        throw err;
+      }
     },
-    onSuccess: (data, kind) => {
-      qc.setQueryData(["alert", alertId], data);
+    onSuccess: ({ queued: wasQueued }, kind) => {
       setNote("");
       refresh();
-      toast.success(kind === "acknowledge" ? t("alerts.acknowledged") : kind === "resolve" ? t("alerts.resolved") : t("alerts.noteSaved"));
+      void qc.invalidateQueries({ queryKey: ["alert", alertId] });
+      if (wasQueued) toast.info(t("offline.savedOffline"));
+      else toast.success(kind === "acknowledge" ? t("alerts.acknowledged") : kind === "resolve" ? t("alerts.resolved") : t("alerts.noteSaved"));
     },
     onError: (err) => toast.error(err instanceof ApiError ? err.message : t("common.unknownError")),
   });
@@ -51,7 +78,7 @@ export function AlertDetailPanel({ alertId }: { alertId: string }) {
   const a = query.data;
   const m = a.triggering_measurement;
   const canAct = user?.role === "ADMIN" || user?.role === "FARMER";
-  const resolved = a.status === "RESOLVED";
+  const resolved = a.status === "RESOLVED" || queuedKinds.has("resolve");
 
   return (
     <div className="space-y-4" data-testid="alert-detail">
@@ -79,6 +106,16 @@ export function AlertDetailPanel({ alertId }: { alertId: string }) {
           )}
         </p>
       </div>
+      <CachedDataNotice cachedAt={query.cachedAt} />
+      {queued.length > 0 && (
+        <Callout tone="info" icon={<CloudOff className="size-4" aria-hidden />} title={t("alerts.queuedTitle")}>
+          <ul className="list-disc pl-4" data-testid="alert-queued">
+            {queued.map((i) => (
+              <li key={i.id}>{t(`alerts.queued_${i.path.slice(path.length + 1) as "acknowledge" | "resolve" | "actions"}`)}</li>
+            ))}
+          </ul>
+        </Callout>
+      )}
       {a.condition_cleared_at && !resolved && (
         <Callout tone="success">{t("alerts.conditionCleared", { time: formatDateTime(a.condition_cleared_at, lang) })}</Callout>
       )}
@@ -160,7 +197,8 @@ export function AlertDetailPanel({ alertId }: { alertId: string }) {
                 {ac.note && <p className="whitespace-pre-wrap text-ink-muted">{ac.note}</p>}
                 <p className="flex items-center gap-1 text-xs text-ink-subtle">
                   <Clock className="size-3" aria-hidden />
-                  {formatDateTime(ac.created_at, lang)}
+                  {formatDateTime(ac.client_recorded_at ?? ac.created_at, lang)}
+                  {ac.client_recorded_at && <span>· {t("alerts.recordedOffline")}</span>}
                 </p>
               </li>
             ))}
@@ -174,7 +212,7 @@ export function AlertDetailPanel({ alertId }: { alertId: string }) {
           </Field>
           {!canAct && <p className="text-xs text-ink-subtle">{t("alerts.officerCannotAct")}</p>}
           <div className="flex flex-wrap gap-2">
-            {canAct && a.status === "OPEN" && (
+            {canAct && a.status === "OPEN" && !queuedKinds.has("acknowledge") && (
               <Button variant="warning" onClick={() => act.mutate("acknowledge")} loading={act.isPending && act.variables === "acknowledge"}>
                 <Check aria-hidden />
                 {t("alerts.acknowledge")}

@@ -319,7 +319,7 @@ def manual_measurement(
     moisture = payload.grain_moisture_pct
     raw = None
     if payload.samples:
-        moisture = (sum(payload.samples) / len(payload.samples)).quantize(Decimal("0.01"))
+        moisture = engine.mean_of_samples(payload.samples)
         raw = {
             "assessment": {
                 "samples": [str(s) for s in payload.samples],

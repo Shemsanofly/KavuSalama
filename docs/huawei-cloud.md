@@ -187,6 +187,44 @@ Use `KS_SMS_PROVIDER=console` in development: messages are written to the API lo
 **Status:** request signing is implemented from the official documentation and unit-tested;
 it has not been sent through a real Huawei SMS application (no credentials here).
 
+### 8.1 Two-way SMS (farmer commands from basic phones)
+
+Replies to commands such as `KAVU MZ-1 13.2 13.8` are sent with the same application, using
+a second template with three text variables (the reply is split over them), e.g.
+`KavuSalama: ${TXT_1}${TXT_2}${TXT_3}`:
+
+```
+KS_SMS_INBOUND_ENABLED=true
+KS_SMS_INBOUND_SECRET=<random, 24+ characters>
+KS_SMS_INBOUND_NUMBER=<the number or shortcode farmers text, shown in Settings>
+KS_HUAWEI_SMS_REPLY_TEMPLATE_ID=<reply template>
+```
+
+**Receiving the farmer's SMS: important limitation.** Huawei Cloud documents inbound
+("SMS reply receiving" / uplink) only for the Chinese-mainland SMS service; the international
+SMS service (needed for Tanzanian numbers) lists no inbound support. For Tanzania, inbound
+messages therefore have to come from a local SMS aggregator or operator shortcode that posts to
+the generic signed webhook:
+
+```
+POST https://<host>/api/v1/sms/inbound
+Content-Type: application/json
+X-KS-Timestamp: <unix seconds>
+X-KS-Signature: sha256=<hex HMAC-SHA256(KS_SMS_INBOUND_SECRET, "<timestamp>.<raw body>")>
+
+{"id": "<gateway message id>", "from": "+2557…", "text": "KAVU MZ-1 13.2", "received_at": "<ISO 8601, optional>"}
+```
+
+The response contains `reply` too, for gateways that deliver replies themselves; otherwise
+replies go out through Huawei Cloud SMS as above.
+
+Where Huawei uplink is available, set the application's *Uplink SMS Destination* to
+`https://<host>/api/v1/sms/inbound/huawei?token=<KS_SMS_INBOUND_SECRET>`. The adapter reads
+the documented form fields `smsMsgId`, `from`, `to`, `body`, `createTime` and answers
+`{"returnCode": 0, "returnCodeDesc": "Success"}`. **Status:** built from the documentation and
+tested with simulated callbacks only; Huawei's optional AK/SK push signature is not verified
+(the secret token in the URL protects the endpoint, so keep it out of shared logs).
+
 ## 9. ModelArts real-time service (batch insights)
 
 Deploy the insights model package from `ml/modelarts` (steps in [`ml/README.md`](../ml/README.md)),

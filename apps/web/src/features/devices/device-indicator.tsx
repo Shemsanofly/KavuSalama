@@ -1,6 +1,6 @@
 "use client";
 
-import { BellOff, BellRing } from "lucide-react";
+import { BellOff, BellRing, WifiOff } from "lucide-react";
 
 import type { DeviceIndicator } from "@/lib/api/types";
 import { useI18n } from "@/lib/i18n";
@@ -58,6 +58,16 @@ export function DeviceIndicatorPreview({ deviceId, compact = false }: { deviceId
           {data.display_lines.join("\n")}
         </pre>
       </div>
+      {data.local_rules && (
+        <p className="mt-2 flex items-start gap-1.5 text-xs text-ink-muted" data-testid="device-local-rules">
+          <WifiOff className="mt-0.5 size-3.5 shrink-0" aria-hidden />
+          {t("devices.localRules", {
+            rh: data.local_rules.humidity_warning_pct,
+            hours: data.local_rules.humidity_exposure_hours,
+          })}
+          {data.local_rules.max_storage_temp_c !== null && ` ${t("devices.localTemp", { temp: data.local_rules.max_storage_temp_c })}`}
+        </p>
+      )}
     </section>
   );
 }

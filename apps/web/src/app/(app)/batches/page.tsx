@@ -146,7 +146,7 @@ export default function BatchesPage() {
                 {t("batches.harvestDate")}: {formatDate(String(item.body.harvest_date), lang)}
               </p>
               {item.lastError && item.status !== "pending" && <p className="text-xs text-danger">{item.lastError}</p>}
-              <ManualMeasurementDialog batchId={item.id} dependsOn={item.id} />
+              <ManualMeasurementDialog batchId={item.id} cropType={(item.body as { crop_type?: string } | undefined)?.crop_type} dependsOn={item.id} />
             </Card>
           ))}
         </div>

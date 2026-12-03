@@ -196,11 +196,14 @@ export interface AlertAction {
   user_id: string | null;
   user_name: string | null;
   created_at: string;
+  /** When the person acted on their phone, if recorded offline and synced later. */
+  client_recorded_at: string | null;
 }
 
 export interface NotificationChannels {
   in_app: { available: boolean };
   sms: { available: boolean; provider: "disabled" | "console" | "huawei"; min_severity: Severity };
+  sms_commands?: { available: boolean; number: string | null };
   email: { available: boolean };
 }
 
@@ -257,6 +260,14 @@ export interface DeviceIndicator {
   latest_moisture_pct: number | null;
   poll_interval_s: number;
   server_time: string;
+  /** Limits the device keeps to warn by itself when it has no internet. */
+  local_rules: {
+    humidity_warning_pct: number;
+    humidity_exposure_hours: number;
+    max_storage_temp_c: number | null;
+    gap_break_minutes: number;
+    criteria_version: number;
+  } | null;
 }
 
 export interface DeviceCredentials {

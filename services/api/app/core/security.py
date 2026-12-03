@@ -33,11 +33,20 @@ def needs_rehash(password_hash: str) -> bool:
     return _hasher.check_needs_rehash(password_hash)
 
 
-def create_access_token(user_id: uuid.UUID, role: str, token_version: int) -> tuple[str, datetime]:
+def create_access_token(
+    user_id: uuid.UUID, role: str, token_version: int, auth_time: int | None = None
+) -> tuple[str, datetime]:
+    """`auth_time` is when the password was last entered (Unix seconds); renewed tokens carry
+    it forward so the absolute session limit cannot be extended by renewal."""
     settings = get_settings()
     now = datetime.now(UTC)
-    expires = now + timedelta(minutes=settings.access_token_minutes)
+    auth_time = int(now.timestamp()) if auth_time is None else auth_time
+    absolute_end = datetime.fromtimestamp(auth_time, UTC) + timedelta(
+        days=settings.session_absolute_days
+    )
+    expires = min(now + timedelta(minutes=settings.access_token_minutes), absolute_end)
     payload = {
+        "auth_time": auth_time,
         "sub": str(user_id),
         "role": role,
         "tv": token_version,

@@ -17,6 +17,7 @@ class AlertActionOut(ORMModel):
     user_id: uuid.UUID | None
     user_name: str | None = None
     created_at: datetime
+    client_recorded_at: datetime | None = None
 
 
 class AlertOut(ORMModel):
@@ -59,11 +60,18 @@ class AlertDetailOut(AlertOut):
     triggering_measurement: dict | None = None
 
 
-class AlertActionIn(BaseModel):
+class OfflineActionFields(BaseModel):
+    """Set by the phone when the action was recorded offline and is being synced later."""
+
+    client_action_id: uuid.UUID | None = None
+    client_recorded_at: datetime | None = None
+
+
+class AlertActionIn(OfflineActionFields):
     note: str | None = Field(default=None, max_length=2000)
 
 
-class AlertNoteIn(BaseModel):
+class AlertNoteIn(OfflineActionFields):
     note: str = Field(min_length=2, max_length=2000)
     corrective_action: bool = True
 

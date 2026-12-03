@@ -44,9 +44,17 @@ wet grain, second farmer); 36 h of history; live readings every 60 s. Open
    On the batch page show **Makadirio** (insights): equilibrium moisture of the store air and
    the estimated hours until the criterion, with confidence and the "estimate" label.
    Mention that the same model can run as a Huawei ModelArts real-time service.
-7. **Offline (1 min).** On the phone, switch on airplane mode: banner appears, cached data is
-   labelled with its save time. Register a batch → *waiting to send*. Switch airplane mode
-   off → it syncs automatically (or press *Tuma sasa*).
+7. **Offline and basic phones (2 min).** On the phone, switch on airplane mode: banner
+   appears, cached data is labelled with its save time; batch pages open even if never
+   visited (prepared after sign-in). *Pima unyevu* → 13.0, 13.2, 15.6 → **Ushauri wa awali —
+   bila mtandao**: the advice is computed on the phone from the server's rules and labelled
+   provisional. Open an alert → **Nimeona** → *itatumwa ukiwa mtandaoni*. Switch airplane
+   mode off → everything syncs (or press *Tuma sasa*); the alert timeline shows "recorded
+   offline". Then show **Settings → Tumia SMS bila intaneti** and send commands from a basic
+   phone through the SMS gateway (or locally with a signed request, see
+   `docs/huawei-cloud.md` §8.1): `HALI`, `KAVU MZ-… 14.6 14.9 15.3`, `SAWA MZ-…`. Mention
+   that the ESP32 keeps warning locally (yellow LED, beep, OLED) when the store has no
+   network.
 8. **Officer + report (1 min).** Sign in as `demo-officer@example.com`: only the shared batch
    is visible; add an inspection note. Reports → CSV export and print layout with the
    criteria source and disclaimer.

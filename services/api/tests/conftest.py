@@ -37,6 +37,7 @@ from app.models.enums import Role  # noqa: E402
 PASSWORD = "Test-password-123"
 SEED_SOURCE: str = ""  # crop_criteria.source_reference as seeded by the migrations
 TABLES = [
+    "sms_messages",
     "notifications",
     "alert_actions",
     "alerts",

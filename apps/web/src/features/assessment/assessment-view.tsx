@@ -14,8 +14,9 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Field } from "@/components/ui/field";
 import { Input, Select, Textarea } from "@/components/ui/input";
 import { useBatches, useCriteria, useManualMeasurement } from "@/features/batches/hooks";
+import { ProvisionalNotice } from "@/features/offline/provisional-notice";
+import { provisionalResult, useOfflineRulesPack, type ShownResult } from "@/features/offline/provisional";
 import { ApiError } from "@/lib/api/client";
-import type { IngestResult } from "@/lib/api/types";
 import { formatPct, toLocalInput } from "@/lib/format";
 import { useI18n, type TKey } from "@/lib/i18n";
 import { cn, num } from "@/lib/utils";
@@ -75,7 +76,8 @@ export function AssessmentView() {
   const [timeEdited, setTimeEdited] = useState(false);
   const [note, setNote] = useState("");
   const [error, setError] = useState<string | null>(null);
-  const [result, setResult] = useState<IngestResult | null>(null);
+  const [result, setResult] = useState<ShownResult | null>(null);
+  const rulesPack = useOfflineRulesPack();
   const mutation = useManualMeasurement(batchId);
 
   const values = samples.map(parse).filter((v): v is number => v !== null && !Number.isNaN(v));
@@ -119,10 +121,15 @@ export function AssessmentView() {
       });
       if (outcome.kind === "queued") {
         toast.info(t("offline.savedOffline"));
-        reset();
+        setResult(
+          provisionalResult(rulesPack.data, batchId, batch?.crop_type, {
+            moisture: values.length === 1 ? values[0] : null,
+            samples: values.length > 1 ? values : undefined,
+          }),
+        );
       } else {
         toast.success(t("assessment.saved"));
-        setResult(outcome.result);
+        setResult({ ...outcome.result, provisional: false, adviceAvailable: true });
       }
     } catch (err) {
       setError(err instanceof ApiError ? err.message : t("common.unknownError"));
@@ -173,7 +180,10 @@ export function AssessmentView() {
                       </div>
                     </dl>
                   )}
-                  {result.evaluations.length === 0 && <Callout tone="info">{t("assessment.notEvaluated")}</Callout>}
+                  {result.provisional && <ProvisionalNotice adviceAvailable={result.adviceAvailable} savedAt={rulesPack.cachedAt} />}
+                  {!result.provisional && result.evaluations.length === 0 && (
+                    <Callout tone="info">{t("assessment.notEvaluated")}</Callout>
+                  )}
                   {result.evaluations.map((ev) => (
                     <Callout
                       key={ev.rule_code}

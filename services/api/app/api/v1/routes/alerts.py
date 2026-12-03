@@ -67,6 +67,12 @@ def _get_alert(db, user, alert_id: uuid.UUID) -> Alert:
     return alert
 
 
+def _client(payload) -> alert_service.ClientAction:
+    if payload is None:
+        return alert_service.NO_CLIENT
+    return alert_service.ClientAction(payload.client_action_id, payload.client_recorded_at)
+
+
 def _require_owner_or_admin(user, alert: Alert) -> None:
     if user.role == Role.ADMIN:
         return
@@ -137,7 +143,7 @@ def acknowledge_alert(
 ):
     alert = _get_alert(db, user, alert_id)
     _require_owner_or_admin(user, alert)
-    alert_service.acknowledge(db, alert, user, payload.note if payload else None)
+    alert_service.acknowledge(db, alert, user, payload.note if payload else None, _client(payload))
     db.commit()
     return get_alert(alert_id, user, db)
 
@@ -152,7 +158,7 @@ def resolve_alert(
 ):
     alert = _get_alert(db, user, alert_id)
     _require_owner_or_admin(user, alert)
-    alert_service.resolve(db, alert, user, payload.note if payload else None)
+    alert_service.resolve(db, alert, user, payload.note if payload else None, _client(payload))
     if user.role == Role.ADMIN and alert.owner_id != user.id:
         audit.record(
             db,
@@ -177,6 +183,7 @@ def add_alert_note(alert_id: uuid.UUID, payload: AlertNoteIn, user: CurrentUser,
         user,
         payload.note,
         corrective=payload.corrective_action and user.role != Role.OFFICER,
+        client=_client(payload),
     )
     db.commit()
     return get_alert(alert_id, user, db)

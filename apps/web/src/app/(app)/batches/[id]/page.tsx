@@ -31,7 +31,14 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Field } from "@/components/ui/field";
 import { Input, Textarea } from "@/components/ui/input";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { useBatch, useDeleteBatch, useInspections, useMeasurements, useUpdateBatch } from "@/features/batches/hooks";
+import {
+  BATCH_PAGE_MEASUREMENTS,
+  useBatch,
+  useDeleteBatch,
+  useInspections,
+  useMeasurements,
+  useUpdateBatch,
+} from "@/features/batches/hooks";
 import { ManualMeasurementDialog } from "@/features/batches/manual-measurement-dialog";
 import { MeasurementsTable } from "@/features/batches/measurements-table";
 import { AssistantCard } from "@/features/insights/assistant-card";
@@ -332,7 +339,7 @@ export default function BatchDetailPage() {
   const { t, tx, lang } = useI18n();
   const router = useRouter();
   const { data: batch, error, isLoading, refetch, cachedAt } = useBatch(id);
-  const measurements = useMeasurements(id, { limit: 200 });
+  const measurements = useMeasurements(id, { limit: BATCH_PAGE_MEASUREMENTS });
   const del = useDeleteBatch();
 
   if (isLoading) return <LoadingBlock rows={5} />;
@@ -372,7 +379,7 @@ export default function BatchDetailPage() {
                     {t("assessment.openAssessment")}
                   </Link>
                 </Button>
-                <ManualMeasurementDialog batchId={batch.id} />
+                <ManualMeasurementDialog batchId={batch.id} cropType={batch.crop_type} />
               </>
             )}
           </>

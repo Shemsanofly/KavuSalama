@@ -6,6 +6,7 @@ import {
   HardDrive,
   KeyRound,
   Languages,
+  MessageSquareText,
   Trash2,
   UserRound,
 } from "lucide-react";
@@ -51,6 +52,47 @@ function SectionTitle({
       <span className="text-primary [&_svg]:size-4">{icon}</span>
       {children}
     </CardTitle>
+  );
+}
+
+/** Commands a farmer can text from a basic phone (two-way SMS). */
+function SmsCommands({ number }: { number: string | null }) {
+  const { t, lang } = useI18n();
+  const sw = lang === "sw";
+  const rows: [string, string][] = [
+    [sw ? "KAVU MZ-1 13.2 13.8" : "DRY MZ-1 13.2 13.8", t("settings.smsCmdDry")],
+    [sw ? "HALI" : "STATUS", t("settings.smsCmdStatus")],
+    [sw ? "SAWA MZ-1" : "OK MZ-1", t("settings.smsCmdAck")],
+    [sw ? "MSAADA" : "HELP", t("settings.smsCmdHelp")],
+  ];
+  return (
+    <section
+      className="space-y-2 rounded-md border border-line bg-neutral-soft/40 p-3 text-sm"
+      data-testid="sms-commands"
+    >
+      <p className="flex items-center gap-2 font-semibold">
+        <MessageSquareText className="size-4 text-primary" aria-hidden />
+        {t("settings.smsCommandsTitle")}
+      </p>
+      <p className="text-xs text-ink-muted">
+        {number
+          ? t("settings.smsCommandsIntro", { number })
+          : t("settings.smsCommandsIntroNoNumber")}
+      </p>
+      <dl className="grid gap-1.5">
+        {rows.map(([cmd, label]) => (
+          <div key={cmd} className="flex flex-wrap items-baseline gap-x-2">
+            <dt>
+              <code className="rounded bg-surface px-1.5 py-0.5 font-mono text-xs font-semibold">
+                {cmd}
+              </code>
+            </dt>
+            <dd className="text-xs text-ink-muted">{label}</dd>
+          </div>
+        ))}
+      </dl>
+      <p className="text-xs text-ink-subtle">{t("settings.smsCommandsNote")}</p>
+    </section>
   );
 }
 
@@ -330,6 +372,9 @@ export default function SettingsPage() {
                   );
                 })}
               </div>
+              {user.role === "FARMER" && channels.data?.sms_commands?.available && (
+                <SmsCommands number={channels.data.sms_commands.number} />
+              )}
             </CardContent>
           </Card>
 

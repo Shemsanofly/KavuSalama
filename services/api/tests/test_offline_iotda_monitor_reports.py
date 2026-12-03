@@ -334,7 +334,7 @@ def test_health_endpoints():
     c = new_client()
     assert c.get("/health").json()["status"] == "ok"
     ready = c.get("/health/ready").json()
-    assert ready["database"] == "ok" and ready["schema_version"] == "0004"
+    assert ready["database"] == "ok" and ready["schema_version"] == "0006"
     assert c.get("/api/openapi.json").status_code == 200
 
 

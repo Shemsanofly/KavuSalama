@@ -75,11 +75,11 @@ class HuaweiSmsClient:
         self.status_callback = status_callback
         self._client = httpx.Client(timeout=timeout, transport=transport)
 
-    def send(self, to: str, params: list[str]) -> SmsResult:
+    def send(self, to: str, params: list[str], template_id: str | None = None) -> SmsResult:
         form = {
             "from": self.sender,
             "to": to,
-            "templateId": self.template_id,
+            "templateId": template_id or self.template_id,
             "templateParas": json.dumps(params, ensure_ascii=False),
         }
         if self.status_callback:

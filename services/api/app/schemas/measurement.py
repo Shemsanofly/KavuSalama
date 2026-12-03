@@ -83,6 +83,7 @@ class RuleResultOut(BaseModel):
     recommended_action: dict[str, str]
     raises_alert: bool
     rule_version: str
+    params: dict = Field(default_factory=dict)  # values the messages were built from
 
 
 class IngestResultOut(BaseModel):

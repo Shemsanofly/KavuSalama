@@ -18,5 +18,9 @@ def channels(user: CurrentUser) -> dict:
             "provider": s.sms_provider,
             "min_severity": s.sms_min_severity,
         },
+        "sms_commands": {
+            "available": s.sms_inbound_enabled and bool(s.sms_inbound_secret),
+            "number": s.sms_inbound_number or None,
+        },
         "email": {"available": False},
     }
