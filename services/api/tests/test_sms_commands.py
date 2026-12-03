@@ -194,7 +194,7 @@ def test_replies_are_sent_through_the_outbound_provider(inbound_on, sms_farmer, 
     text("MSAADA")
     sent = []
 
-    def fake(provider, phone, params, template_id=None):
+    def fake(provider, phone, params, template_id=None, text=None):
         sent.append((provider, phone, params, template_id))
         return SmsResult(True, message_id="m-1")
 

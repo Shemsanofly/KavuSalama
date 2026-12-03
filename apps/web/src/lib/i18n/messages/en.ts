@@ -607,6 +607,7 @@ const en: Messages = {
     email: "Email",
     channelNotConfigured: "Not yet connected in this system",
     smsVia: "Huawei Cloud SMS",
+    smsViaAfricasTalking: "Africa's Talking",
     smsConsole: "Development mode: no real SMS sent",
     smsHint: "You will get an SMS for critical alerts, even without internet.",
     smsNeedsPhone: "Add a phone number to your profile to receive SMS.",

@@ -147,7 +147,12 @@ are stored masked in the outbox. The alert detail page shows delivery status.
 
 Farmers without a smartphone or mobile data text short commands; `app/services/sms_commands.py`
 handles them and `app/api/v1/routes/sms.py` adapts each provider's webhook into one
-`Inbound(provider, message_id, sender, text, received_at)`.
+`Inbound(provider, message_id, sender, text, received_at)`: Africa's Talking
+(`/sms/inbound/africastalking`, the Tanzanian shortcode route), a generic signed webhook
+(`/sms/inbound`) and Huawei uplink (`/sms/inbound/huawei`). Replies go out through
+`KS_SMS_PROVIDER`: Africa's Talking sends the reply as one plain-text SMS from the shortcode;
+Huawei uses a three-variable reply template. A shared shortcode's keyword
+(`KS_SMS_INBOUND_KEYWORD`) is dropped when a command follows it.
 
 | Command (sw / en) | Effect | Example reply |
 |---|---|---|

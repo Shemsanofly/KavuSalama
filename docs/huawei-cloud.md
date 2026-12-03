@@ -218,12 +218,51 @@ X-KS-Signature: sha256=<hex HMAC-SHA256(KS_SMS_INBOUND_SECRET, "<timestamp>.<raw
 The response contains `reply` too, for gateways that deliver replies themselves; otherwise
 replies go out through Huawei Cloud SMS as above.
 
+For Tanzania the ready-made option is **Africa's Talking** (section 8.2).
+
 Where Huawei uplink is available, set the application's *Uplink SMS Destination* to
 `https://<host>/api/v1/sms/inbound/huawei?token=<KS_SMS_INBOUND_SECRET>`. The adapter reads
 the documented form fields `smsMsgId`, `from`, `to`, `body`, `createTime` and answers
 `{"returnCode": 0, "returnCodeDesc": "Success"}`. **Status:** built from the documentation and
 tested with simulated callbacks only; Huawei's optional AK/SK push signature is not verified
 (the secret token in the URL protects the endpoint, so keep it out of shared logs).
+
+### 8.2 Africa's Talking two-way shortcode (Tanzania)
+
+Africa's Talking rents shared and dedicated two-way shortcodes in Tanzania (at the time of
+writing: integration with Vodacom and Tigo free, Airtel about USD 2,000 for the first year;
+confirm current prices with them). Use a standard two-way shortcode, not a premium
+(on-demand subscription) one, which needs `linkId` replies that KavuSalama does not send.
+
+1. In the Africa's Talking dashboard: create the app, request the shortcode (and keyword if
+   it is shared), complete KYC.
+2. *SMS → Callback URLs → Incoming Messages*:
+   `https://<host>/api/v1/sms/inbound/africastalking?token=<KS_SMS_INBOUND_SECRET>`.
+   Africa's Talking posts form fields `from`, `to`, `text`, `id`, `date`, `linkId`; it does
+   not sign callbacks, so the secret token in the URL is what authenticates them (HTTPS
+   only; keep the URL out of shared logs). Retries of the same `id` are ignored.
+3. Configure the API so replies come from the same shortcode the farmer texted:
+   ```
+   KS_SMS_INBOUND_ENABLED=true
+   KS_SMS_INBOUND_SECRET=<random, 24+ characters>
+   KS_SMS_INBOUND_NUMBER=<shortcode, shown to farmers in Settings>
+   KS_SMS_INBOUND_KEYWORD=<keyword of a shared shortcode, e.g. KAVUSALAMA; empty otherwise>
+   KS_SMS_PROVIDER=africastalking        # also sends critical-alert SMS as plain text
+   KS_AFRICASTALKING_USERNAME=<app username; "sandbox" in the sandbox>
+   KS_AFRICASTALKING_API_KEY=<API key>
+   KS_AFRICASTALKING_SENDER=<the shortcode>
+   KS_AFRICASTALKING_SANDBOX=false
+   ```
+   With a shared shortcode farmers type the keyword first (`KAVUSALAMA KAVU MZ-1 13.2`); the
+   keyword is dropped before the command. Africa's Talking notes that some operators treat
+   text after a shortcode keyword as a subscription request, so send a test message through
+   each operator and check that the whole text arrives (the API log records each command).
+4. Try it in the Africa's Talking sandbox simulator first (`KS_AFRICASTALKING_SANDBOX=true`).
+
+Outbound uses `POST /version1/messaging` (`apiKey` header; `username`, `to`, `message`, `from`)
+and counts status codes 100/101/102 as accepted. **Status:** implemented from Africa's
+Talking's documentation and examples and tested with simulated requests only; not yet run
+against a live account.
 
 ## 9. ModelArts real-time service (batch insights)
 

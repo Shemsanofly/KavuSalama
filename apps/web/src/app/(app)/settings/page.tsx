@@ -338,13 +338,15 @@ export default function SettingsPage() {
                         {ch === "sms" && available && (
                           <Badge
                             tone={
-                              channels.data?.sms.provider === "huawei" ? "success" : "info"
+                              channels.data?.sms.provider === "console" ? "info" : "success"
                             }
                             className="ml-2"
                           >
                             {channels.data?.sms.provider === "huawei"
                               ? t("settings.smsVia")
-                              : t("settings.smsConsole")}
+                              : channels.data?.sms.provider === "africastalking"
+                                ? t("settings.smsViaAfricasTalking")
+                                : t("settings.smsConsole")}
                           </Badge>
                         )}
                         {ch === "sms" && available && (

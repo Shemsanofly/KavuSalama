@@ -605,6 +605,7 @@ const sw = {
     email: "Barua pepe",
     channelNotConfigured: "Bado haijaunganishwa kwenye mfumo",
     smsVia: "Huawei Cloud SMS",
+    smsViaAfricasTalking: "Africa's Talking",
     smsConsole: "Hali ya majaribio: SMS halisi hazitumwi",
     smsHint: "Utapokea SMS kwa tahadhari za hatari, hata bila intaneti.",
     smsNeedsPhone: "Weka namba ya simu kwenye wasifu wako ili kupokea SMS.",

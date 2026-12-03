@@ -137,7 +137,7 @@ TEXT: dict[str, dict[str, str]] = {
 
 @dataclass(frozen=True)
 class Inbound:
-    provider: str  # "generic" | "huawei"
+    provider: str  # "generic" | "huawei" | "africastalking"
     message_id: str
     sender: str
     text: str
@@ -207,7 +207,11 @@ def parse(text: str) -> Command | None:
             joined.append(t)
         i += 1
     words = [w.strip() for w in joined if w.strip()]
-    if words and words[0].upper() in PREFIXES:
+    # A shared shortcode's keyword (or "KS") may come first: "KAVUSALAMA KAVU MZ-1 13.2".
+    # It is only dropped when a command follows, so a keyword equal to a command still works.
+    keyword = get_settings().sms_inbound_keyword.strip().upper()
+    prefixes = PREFIXES | ({keyword} if keyword else set())
+    if len(words) > 1 and words[0].upper() in prefixes and words[1].upper() in KEYWORDS:
         words = words[1:]
     if not words:
         return None
@@ -549,7 +553,11 @@ def send_pending_replies(db: Session, sender=notifications._send, limit: int = 5
         params = split_params(row.body, s.sms_param_max_len)
         try:
             result = sender(
-                row.provider, user.phone, params, s.huawei_sms_reply_template_id or None
+                row.provider,
+                user.phone,
+                params,
+                s.huawei_sms_reply_template_id or None,
+                text=row.body,
             )
         except Exception as exc:  # noqa: BLE001 - provider/network failure
             result = SmsResult(False, code="network", description=str(exc)[:200])

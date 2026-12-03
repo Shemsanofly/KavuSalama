@@ -6,7 +6,8 @@ them through the configured provider and is called after requests that can raise
 by the periodic monitor job.
 
 Providers (KS_SMS_PROVIDER): "disabled" (default), "console" (development: logs the message
-instead of sending), "huawei" (Huawei Cloud MSGSMS batchSendSms).
+instead of sending), "huawei" (Huawei Cloud MSGSMS batchSendSms), "africastalking"
+(Africa's Talking, plain text from a Tanzanian shortcode or sender ID).
 """
 
 from __future__ import annotations
@@ -21,6 +22,7 @@ from sqlalchemy.orm import Session
 from app.core.config import get_settings
 from app.core.logging import get_logger
 from app.db.session import SessionLocal
+from app.integrations.africastalking.client import AfricasTalkingClient
 from app.integrations.huawei_sms.client import HuaweiSmsClient, SmsResult
 from app.models import Alert, GrainBatch, Notification, User
 from app.models.enums import AlertSeverity
@@ -42,7 +44,7 @@ def _clip(text: str, limit: int) -> str:
 
 
 def sms_available() -> bool:
-    return get_settings().sms_provider in ("console", "huawei")
+    return get_settings().sms_provider in ("console", "huawei", "africastalking")
 
 
 def queue_for_alert(db: Session, alert: Alert) -> Notification | None:
@@ -103,14 +105,39 @@ def _huawei_client() -> HuaweiSmsClient:
     )
 
 
+@lru_cache
+def _africastalking_client() -> AfricasTalkingClient:
+    s = get_settings()
+    return AfricasTalkingClient(
+        username=s.africastalking_username,
+        api_key=s.africastalking_api_key,
+        sender=s.africastalking_sender or None,
+        sandbox=s.africastalking_sandbox,
+    )
+
+
+def alert_text(params: list[str]) -> str:
+    """Plain-text alert for providers without templates: title, place, action."""
+    title, place, action = (params + ["", "", ""])[:3]
+    return f"KavuSalama: {title} ({place}). {action}"
+
+
 def _send(
-    provider: str, phone: str, params: list[str], template_id: str | None = None
+    provider: str,
+    phone: str,
+    params: list[str],
+    template_id: str | None = None,
+    text: str | None = None,
 ) -> SmsResult:
+    """Template providers (Huawei) use `params`; plain-text providers use `text`, or the
+    alert layout built from `params` when no text is given."""
     if provider == "console":
-        log.info("sms_console", to=mask_phone(phone), text=" | ".join(params))
+        log.info("sms_console", to=mask_phone(phone), text=text or " | ".join(params))
         return SmsResult(True, message_id="console")
     if provider == "huawei":
         return _huawei_client().send(phone, params, template_id=template_id)
+    if provider == "africastalking":
+        return _africastalking_client().send(phone, text or alert_text(params))
     return SmsResult(False, code="disabled")
 
 

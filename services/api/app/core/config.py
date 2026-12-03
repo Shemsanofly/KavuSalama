@@ -69,7 +69,7 @@ class Settings(BaseSettings):
     iotda_service_id: str = "GrainMonitor"
 
     # --- Alert notifications: SMS via Huawei Cloud Message & SMS (MSGSMS) ---------------
-    sms_provider: Literal["disabled", "console", "huawei"] = "disabled"
+    sms_provider: Literal["disabled", "console", "huawei", "africastalking"] = "disabled"
     sms_min_severity: Literal["WARNING", "CRITICAL"] = "CRITICAL"
     sms_include_simulated: bool = False  # never spend SMS credit on simulator data by default
     sms_param_max_len: int = 60  # per template variable; must fit your approved template
@@ -83,6 +83,12 @@ class Settings(BaseSettings):
     # "KavuSalama: ${TXT_1}${TXT_2}${TXT_3}" (each up to sms_param_max_len characters).
     huawei_sms_reply_template_id: str = ""
 
+    # Africa's Talking (Tanzanian shortcodes; replies come from the number farmers text)
+    africastalking_username: str = ""  # "sandbox" for the sandbox
+    africastalking_api_key: str = ""
+    africastalking_sender: str = ""  # shortcode or registered sender ID
+    africastalking_sandbox: bool = False
+
     # --- Two-way SMS (basic phones, no internet) -------------------------------------------
     # Farmers text commands such as "KAVU MZ-123 13.2 13.5" to a number. Inbound SMS arrives
     # through a webhook: a generic signed webhook (for a local SMS aggregator) or the Huawei
@@ -91,6 +97,8 @@ class Settings(BaseSettings):
     sms_inbound_secret: str = ""  # HMAC key (generic webhook) / callback token (Huawei)
     sms_inbound_number: str = ""  # the number farmers text, shown in the app
     sms_inbound_max_per_hour: int = 20  # per phone number; protects SMS credit
+    # Keyword of a shared shortcode (e.g. "KAVUSALAMA"); stripped before the command.
+    sms_inbound_keyword: str = ""
 
     # --- Optional AI (Huawei ModelArts) ---------------------------------------------------
     ai_enabled: bool = False  # spoilage-risk prediction: disabled until a validated model exists
@@ -151,6 +159,10 @@ class Settings(BaseSettings):
             ]
         ):
             problems.append("KS_HUAWEI_SMS_* settings are required when KS_SMS_PROVIDER=huawei")
+        if self.sms_provider == "africastalking" and not (
+            self.africastalking_username and self.africastalking_api_key
+        ):
+            problems.append("KS_AFRICASTALKING_USERNAME and _API_KEY are required for SMS")
         if self.sms_inbound_enabled and len(self.sms_inbound_secret) < 24:
             problems.append("KS_SMS_INBOUND_SECRET must be 24+ characters when inbound SMS is on")
         if (

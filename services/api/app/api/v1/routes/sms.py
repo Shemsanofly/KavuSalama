@@ -15,6 +15,14 @@ Two adapters feed one provider-neutral command handler (app/services/sms_command
   Huawei's international SMS has no inbound (uplink) support, so in Tanzania inbound SMS
   needs a local aggregator on the generic webhook. STATUS: built from the documentation,
   not yet verified against a live Huawei application.
+
+* POST /sms/inbound/africastalking?token=<KS_SMS_INBOUND_SECRET>
+  Africa's Talking "Incoming messages" callback for a Tanzanian two-way shortcode:
+  form-encoded fields from, to, text, id, date (and linkId). Africa's Talking does not sign
+  callbacks, so the secret token in the URL authenticates them. Replies go out through
+  KS_SMS_PROVIDER (set it to "africastalking" so farmers get them from the same shortcode).
+  STATUS: built from Africa's Talking documentation and examples, tested with simulated
+  callbacks only.
 """
 
 import hashlib
@@ -101,15 +109,38 @@ async def inbound_generic(request: Request, db: DbSession, background: Backgroun
     return {"status": outcome.status, "outcome": outcome.outcome, "reply": outcome.reply}
 
 
-@router.post("/inbound/huawei")
-async def inbound_huawei(request: Request, db: DbSession, background: BackgroundTasks):
+async def _token_form(request: Request) -> dict[str, str]:
+    """Callback authenticated by the secret token in its URL, with a form-encoded body."""
     _enabled()
     s = get_settings()
     enforce(request, "sms", s.rate_limit_telemetry_per_minute)
     token = request.query_params.get("token", "")
     if not constant_time_equals(token, s.sms_inbound_secret):
         raise AppError(401, "bad_token", "Invalid callback token")
-    form = {k: v[0] for k, v in parse_qs((await _raw(request)).decode("utf-8", "replace")).items()}
+    raw = (await _raw(request)).decode("utf-8", "replace")
+    return {k: v[0] for k, v in parse_qs(raw, keep_blank_values=True).items()}
+
+
+@router.post("/inbound/africastalking")
+async def inbound_africastalking(request: Request, db: DbSession, background: BackgroundTasks):
+    form = await _token_form(request)
+    if not form.get("id") or not form.get("from"):
+        raise AppError(422, "invalid_payload", "id and from are required")
+    msg = sms_commands.Inbound(
+        provider="africastalking",
+        message_id=form["id"][:128],
+        sender=form["from"],
+        text=form.get("text", ""),
+        received_at=_parse_time(form.get("date")),
+    )
+    outcome = sms_commands.handle_inbound(db, msg)
+    _schedule(background, outcome)
+    return {"status": outcome.status}
+
+
+@router.post("/inbound/huawei")
+async def inbound_huawei(request: Request, db: DbSession, background: BackgroundTasks):
+    form = await _token_form(request)
     if not form.get("smsMsgId") or not form.get("from"):
         raise AppError(422, "invalid_payload", "smsMsgId and from are required")
     msg = sms_commands.Inbound(

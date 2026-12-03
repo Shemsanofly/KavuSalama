@@ -202,7 +202,7 @@ export interface AlertAction {
 
 export interface NotificationChannels {
   in_app: { available: boolean };
-  sms: { available: boolean; provider: "disabled" | "console" | "huawei"; min_severity: Severity };
+  sms: { available: boolean; provider: "disabled" | "console" | "huawei" | "africastalking"; min_severity: Severity };
   sms_commands?: { available: boolean; number: string | null };
   email: { available: boolean };
 }
