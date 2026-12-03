@@ -31,8 +31,17 @@ import { useSession } from "@/lib/session";
 import { cn } from "@/lib/utils";
 import { OfflineBanner, SyncIndicator } from "./sync-indicator";
 
-/** `mobile`: show in the phone bottom bar (true = every role in `roles`, or only the listed roles). */
-type NavItem = { href: string; label: TKey; icon: typeof Gauge; roles: Role[]; mobile?: boolean | Role[]; mobileLabel?: TKey };
+/** `mobile`: show in the phone bottom bar (true = every role in `roles`, or only the listed roles).
+ *  `lowerFor`: for these roles the item sits in a separate group at the bottom of the menu. */
+type NavItem = {
+  href: string;
+  label: TKey;
+  icon: typeof Gauge;
+  roles: Role[];
+  mobile?: boolean | Role[];
+  mobileLabel?: TKey;
+  lowerFor?: Role[];
+};
 
 const NAV: NavItem[] = [
   { href: "/dashboard", label: "nav.dashboard", icon: LayoutDashboard, roles: ["FARMER", "ADMIN", "OFFICER"], mobile: true },
@@ -41,7 +50,7 @@ const NAV: NavItem[] = [
   { href: "/monitoring", label: "nav.monitoring", icon: Gauge, roles: ["FARMER", "OFFICER", "ADMIN"], mobile: ["OFFICER"] },
   { href: "/alerts", label: "nav.alerts", icon: Bell, roles: ["FARMER", "OFFICER", "ADMIN"], mobile: true },
   { href: "/reports", label: "nav.reports", icon: FileBarChart, roles: ["FARMER", "OFFICER", "ADMIN"] },
-  { href: "/devices", label: "nav.devices", icon: Cpu, roles: ["FARMER", "ADMIN"] },
+  { href: "/devices", label: "nav.devices", icon: Cpu, roles: ["FARMER", "ADMIN"], lowerFor: ["FARMER"] },
   { href: "/settings", label: "nav.settings", icon: Settings, roles: ["FARMER", "OFFICER", "ADMIN"] },
 ];
 
@@ -126,7 +135,9 @@ function SidebarContent({ onNavigate, alertCount }: { onNavigate?: () => void; a
   const { t, tx } = useI18n();
   const pathname = usePathname();
   if (!user) return null;
-  const items = NAV.filter((n) => n.roles.includes(user.role));
+  const visible = NAV.filter((n) => n.roles.includes(user.role));
+  const items = visible.filter((n) => !n.lowerFor?.includes(user.role));
+  const lower = visible.filter((n) => n.lowerFor?.includes(user.role));
   const admin = ADMIN_NAV.filter((n) => n.roles.includes(user.role));
   return (
     <div className="flex h-full flex-col">
@@ -139,6 +150,11 @@ function SidebarContent({ onNavigate, alertCount }: { onNavigate?: () => void; a
           <div>
             <p className="mb-1 px-3 text-[11px] font-semibold tracking-wider text-ink-subtle uppercase">{t("nav.admin")}</p>
             <NavLinks items={admin} pathname={pathname} onNavigate={onNavigate} />
+          </div>
+        )}
+        {lower.length > 0 && (
+          <div className="border-t border-line pt-3">
+            <NavLinks items={lower} pathname={pathname} onNavigate={onNavigate} />
           </div>
         )}
       </nav>
