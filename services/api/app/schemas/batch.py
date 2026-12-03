@@ -4,7 +4,7 @@ from decimal import Decimal
 
 from pydantic import BaseModel, Field, field_validator
 
-from app.models.enums import BatchStatus, CropType, QuantityUnit
+from app.models.enums import BatchStatus, CropType, Language, QuantityUnit
 from app.schemas.common import ORMModel
 
 
@@ -39,6 +39,8 @@ class BatchUpdateIn(BaseModel):
     storage_location: str | None = Field(default=None, min_length=2, max_length=160)
     status: BatchStatus | None = None
     notes: str | None = Field(default=None, max_length=2000)
+    # Optimistic concurrency for offline edits: the batch's updated_at the edit was based on.
+    expected_updated_at: datetime | None = None
 
     @field_validator("harvest_date")
     @classmethod
@@ -112,6 +114,11 @@ class BatchDetailOut(BatchOut):
 
 class ShareIn(BaseModel):
     officer_identifier: str = Field(min_length=3, max_length=254)
+
+
+class AssistantIn(BaseModel):
+    question: str | None = Field(default=None, max_length=300)
+    language: Language | None = None
 
 
 class InspectionIn(BaseModel):

@@ -14,6 +14,7 @@ from app.models import Alert, Device, DeviceAssignment, GrainBatch, Measurement
 from app.models.enums import AlertStatus, BatchStatus
 from app.rules import engine
 from app.services import alerts as alert_service
+from app.services import notifications
 from app.services.criteria import get_engine_criteria
 
 log = get_logger(__name__)
@@ -106,7 +107,10 @@ def run_checks(db: Session, now: datetime | None = None) -> dict:
 
 def run_once() -> dict:
     with SessionLocal() as db:
-        return run_checks(db)
+        summary = run_checks(db)
+        if notifications.sms_available():
+            summary["sms"] = notifications.dispatch_pending(db)
+        return summary
 
 
 async def monitor_loop(stop: asyncio.Event) -> None:

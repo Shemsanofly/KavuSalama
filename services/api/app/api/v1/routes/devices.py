@@ -23,6 +23,7 @@ from app.schemas.other import (
 )
 from app.services import audit
 from app.services.batches import device_connection_status
+from app.services.indicator import DeviceIndicatorOut, compute_indicator
 
 router = APIRouter(prefix="/devices", tags=["devices"])
 
@@ -169,6 +170,12 @@ def update_device(
         db.rollback()
         raise conflict("device_exists", "IoTDA device id already registered") from exc
     return _out(db, [device])[0]
+
+
+@router.get("/{device_id}/indicator", response_model=DeviceIndicatorOut)
+def device_indicator(device_id: uuid.UUID, user: CurrentUser, db: DbSession):
+    """What the device's LEDs, buzzer and OLED are showing (same logic the device polls)."""
+    return compute_indicator(db, _get_device(db, user, device_id))
 
 
 @router.post("/{device_id}/credentials", response_model=DeviceCredentialsOut)

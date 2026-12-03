@@ -29,6 +29,7 @@ class CropCriteria(UUIDPk, Timestamps, Base):
         ),
         CheckConstraint("humidity_exposure_hours > 0", name="exposure_positive"),
         CheckConstraint("stale_after_minutes > 0", name="stale_positive"),
+        CheckConstraint("moisture_sample_spread_pct > 0", name="spread_positive"),
     )
 
     crop_type: Mapped[CropType] = mapped_column(
@@ -43,6 +44,11 @@ class CropCriteria(UUIDPk, Timestamps, Base):
     humidity_exposure_hours: Mapped[Decimal] = mapped_column(Numeric(5, 2), nullable=False)
     max_storage_temp_c: Mapped[Decimal | None] = mapped_column(Numeric(5, 2))
     stale_after_minutes: Mapped[int] = mapped_column(Integer, nullable=False, default=180)
+    # Max difference (percentage points) between samples of one assessment before the batch is
+    # flagged as unevenly dried. Project default; review locally like the other criteria.
+    moisture_sample_spread_pct: Mapped[Decimal] = mapped_column(
+        Numeric(5, 2), nullable=False, default=Decimal("2.0"), server_default="2.0"
+    )
     source_reference: Mapped[str] = mapped_column(Text, nullable=False)
     notes: Mapped[str | None] = mapped_column(Text)
     is_validated: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)

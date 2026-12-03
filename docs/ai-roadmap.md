@@ -1,6 +1,12 @@
-# Optional AI roadmap (Huawei ModelArts / MindSpore)
+# AI roadmap (Huawei ModelArts / MindSpore)
 
-**Status: disabled.** The MVP works without AI. `GET /api/v1/ai/status` reports
+> What *is* in use today: explainable **insights** (equilibrium moisture + drying-time
+> estimate, optionally served from a ModelArts real-time service), a MindSpore calibration
+> script for drying speed, and an optional ModelArts Studio **assistant** that explains a
+> batch in plain language. See [`ml/README.md`](../ml/README.md). This page covers the
+> separate **spoilage-risk prediction**, which stays disabled.
+
+**Spoilage-risk prediction status: disabled.** The MVP works without AI. `GET /api/v1/ai/status` reports
 `enabled: false`. There is no demo or synthetic prediction provider, and none should be added:
 predictions from a model trained on arbitrary synthetic labels would look authoritative while
 having no scientific validity.

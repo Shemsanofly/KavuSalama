@@ -16,7 +16,7 @@ export default function EditBatchPage() {
   const { t } = useI18n();
   const router = useRouter();
   const { data: batch, error, isLoading, refetch } = useBatch(id);
-  const update = useUpdateBatch(id);
+  const update = useUpdateBatch(id, { label: batch?.batch_code });
 
   if (isLoading) return <LoadingBlock rows={4} />;
   if (error || !batch) return <ErrorState error={error} onRetry={() => void refetch()} />;
@@ -40,8 +40,10 @@ export default function EditBatchPage() {
             onCancel={() => router.back()}
             onSubmit={async (values) => {
               try {
-                await update.mutateAsync(values);
-                toast.success(t("batches.updated"));
+                const outcome = await update.mutateAsync({ ...values, expected_updated_at: batch.updated_at });
+                toast[outcome.kind === "queued" ? "info" : "success"](
+                  outcome.kind === "queued" ? t("offline.savedOffline") : t("batches.updated"),
+                );
                 router.push(`/batches/${id}`);
               } catch (err) {
                 toast.error(err instanceof ApiError ? err.message : t("common.unknownError"));

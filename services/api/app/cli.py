@@ -211,6 +211,58 @@ def seed_demo(args) -> int:
     return 0
 
 
+def export_training_data(args) -> int:
+    """Export per-batch drying series (anonymised) for MindSpore calibration on ModelArts.
+
+    Simulated data is excluded unless --include-simulated is given (for pipeline testing only:
+    a model must never be trained on simulator output and presented as validated).
+    """
+    import hashlib
+    from collections import defaultdict
+
+    from app.models import Measurement
+    from app.models.enums import QualityStatus
+
+    out = Path(args.out)
+    rows = 0
+    with SessionLocal() as db, out.open("w") as fh:
+        series = defaultdict(list)
+        q = select(Measurement).where(Measurement.quality_status == QualityStatus.VALID)
+        if not args.include_simulated:
+            q = q.where(Measurement.is_simulated.is_(False))
+        for m in db.scalars(q.order_by(Measurement.measured_at)):
+            series[m.batch_id].append(m)
+        for batch_id, items in series.items():
+            moisture = [m for m in items if m.grain_moisture_pct is not None]
+            env = [
+                m
+                for m in items
+                if m.temperature_c is not None and m.relative_humidity_pct is not None
+            ]
+            if len(moisture) < 3 or not env:
+                continue
+            t0 = moisture[0].measured_at
+            record = {
+                "batch": hashlib.sha256(str(batch_id).encode()).hexdigest()[:16],
+                "points": [
+                    [
+                        round((m.measured_at - t0).total_seconds() / 3600, 3),
+                        float(m.grain_moisture_pct),
+                    ]
+                    for m in moisture
+                ],
+                "mean_temperature_c": round(sum(float(m.temperature_c) for m in env) / len(env), 2),
+                "mean_relative_humidity_pct": round(
+                    sum(float(m.relative_humidity_pct) for m in env) / len(env), 2
+                ),
+                "simulated": any(m.is_simulated for m in items),
+            }
+            fh.write(json.dumps(record) + "\n")
+            rows += 1
+    print(f"exported {rows} batch series to {out}")
+    return 0
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(prog="kavusalama")
     sub = parser.add_subparsers(dest="cmd", required=True)
@@ -221,11 +273,16 @@ def main() -> int:
     p.add_argument("--write-sim-config", default=None)
     p.add_argument("--api-url", default="http://localhost:8000")
     sub.add_parser("run-monitor")
+    p = sub.add_parser("export-training-data")
+    p.add_argument("--out", default="drying_series.jsonl")
+    p.add_argument("--include-simulated", action="store_true")
     args = parser.parse_args()
     if args.cmd == "create-admin":
         return create_admin(args)
     if args.cmd == "seed-demo":
         return seed_demo(args)
+    if args.cmd == "export-training-data":
+        return export_training_data(args)
     if args.cmd == "run-monitor":
         print(run_once())
         return 0

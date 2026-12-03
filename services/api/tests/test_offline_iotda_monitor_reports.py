@@ -334,10 +334,33 @@ def test_health_endpoints():
     c = new_client()
     assert c.get("/health").json()["status"] == "ok"
     ready = c.get("/health/ready").json()
-    assert ready["database"] == "ok" and ready["schema_version"] == "0002"
+    assert ready["database"] == "ok" and ready["schema_version"] == "0004"
     assert c.get("/api/openapi.json").status_code == 200
 
 
 def test_ai_disabled_by_default(farmer_client):
     status = farmer_client.get("/api/v1/ai/status").json()
     assert status["enabled"] is False
+
+
+# ------------------------------------------------------------------ offline edits
+
+
+def test_offline_edit_conflict_detection(farmer_client):
+    b = create_batch(farmer_client, notes="v1")
+    url = f"/api/v1/batches/{b['id']}"
+    base = b["updated_at"]
+    # Edit prepared offline against the current version applies normally.
+    r = farmer_client.patch(url, json={"notes": "v2 offline", "expected_updated_at": base})
+    assert r.status_code == 200 and r.json()["notes"] == "v2 offline"
+    # Replaying the same queued edit (lost response) is accepted, not a conflict.
+    r = farmer_client.patch(url, json={"notes": "v2 offline", "expected_updated_at": base})
+    assert r.status_code == 200
+    # A different edit based on the stale version conflicts instead of overwriting.
+    r = farmer_client.patch(
+        url, json={"storage_location": "Elsewhere", "expected_updated_at": base}
+    )
+    assert r.status_code == 409 and r.json()["error"]["code"] == "edit_conflict"
+    assert farmer_client.get(url).json()["storage_location"] != "Elsewhere"
+    # Edits without a base version keep working as before.
+    assert farmer_client.patch(url, json={"storage_location": "Elsewhere"}).status_code == 200

@@ -16,14 +16,14 @@ export interface CacheEntry {
   savedAt: number;
 }
 
-export type OutboxKind = "create_batch" | "manual_measurement";
+export type OutboxKind = "create_batch" | "manual_measurement" | "update_batch";
 export type OutboxStatus = "pending" | "syncing" | "failed" | "conflict";
 
 export interface OutboxItem {
   id: string; // client-generated idempotency key (also used as batch id / event_id)
   userId: string;
   kind: OutboxKind;
-  method: "POST";
+  method: "POST" | "PATCH";
   path: string;
   body: Record<string, unknown>;
   label: string;

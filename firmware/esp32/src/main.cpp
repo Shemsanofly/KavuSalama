@@ -1,30 +1,38 @@
 /*
- * KavuSalama ESP32 monitoring node.
+ * KavuSalama ESP32 monitoring node (design document §4-§7).
  *
- * Measures storage temperature and relative humidity (SHT31) continuously and, if a calibrated
- * capacitive probe is fitted, periodic grain moisture. Each reading gets a persistent, unique
- * event_id so the backend can de-duplicate resends. Readings are buffered while offline and
- * resent in order when connectivity returns.
+ *  - SHT31 measures storage temperature and relative humidity (ambient only; it never
+ *    estimates grain moisture). Grain moisture comes from a calibrated handheld meter entered
+ *    in the app (an integrated probe is optional and reports only when calibrated).
+ *  - Each reading gets a persistent, unique event_id and is appended to a flash queue
+ *    (LittleFS), so readings survive Wi-Fi outages AND power loss; the backend ignores
+ *    duplicate event ids when the queue is resent.
+ *  - Green / yellow / red LEDs, a buzzer and a 0.96" OLED show the state decided by the cloud
+ *    (GET /api/v1/telemetry/device-status): e.g. a 16 % meter reading entered in the app lights
+ *    the red LED; acknowledging the alert in the app silences the buzzer. While offline the
+ *    yellow LED blinks and the OLED shows how many readings are waiting.
  *
- * Transports:
- *   1) HTTPS POST to KavuSalama /api/v1/telemetry/measurements with X-Device-Key
- *   2) MQTT (TLS) to Huawei Cloud IoTDA, topic $oc/devices/{device_id}/sys/properties/report;
- *      IoTDA's data forwarding then delivers it to KavuSalama.
+ * Telemetry transports:
+ *   1) HTTPS POST /api/v1/telemetry/measurements with X-Device-Key
+ *   2) MQTT (TLS) to Huawei Cloud IoTDA, topic $oc/devices/{device_id}/sys/properties/report
  *
- * STATUS: compiles (PlatformIO, esp32dev); not yet tested on hardware or against a live
- * IoTDA instance. See firmware/esp32/README.md.
+ * STATUS: compiles (PlatformIO, esp32dev, both transports); not yet tested on hardware or
+ * against a live IoTDA instance. See firmware/esp32/README.md.
  */
+#include <Adafruit_GFX.h>
+#include <Adafruit_SHT31.h>
+#include <Adafruit_SSD1306.h>
 #include <Arduino.h>
 #include <ArduinoJson.h>
 #include <HTTPClient.h>
+#include <LittleFS.h>
 #include <Preferences.h>
 #include <PubSubClient.h>
 #include <WiFi.h>
 #include <WiFiClientSecure.h>
 #include <Wire.h>
-#include <time.h>
-#include <Adafruit_SHT31.h>
 #include <mbedtls/md.h>
+#include <time.h>
 
 #if __has_include("secrets.h")
 #include "secrets.h"
@@ -33,56 +41,86 @@
 #endif
 
 static Adafruit_SHT31 sht31;
+static Adafruit_SSD1306 oled(128, 64, &Wire, -1);
 static Preferences prefs;
 static WiFiClientSecure tls;
 static PubSubClient mqtt(tls);
+static bool oledOk = false;
+static bool shtOk = false;
 
+// ------------------------------------------------------------------ readings + flash queue
 struct Reading {
   char eventId[40];
-  time_t measuredAt;
-  float temperatureC;       // NAN when unavailable
-  float humidityPct;        // NAN when unavailable
-  float grainMoisturePct;   // NAN when not measured / not calibrated
-  uint8_t batteryPct;       // 255 when unknown
+  int64_t measuredAt;      // UNIX seconds (UTC)
+  float temperatureC;      // NAN when unavailable
+  float humidityPct;       // NAN when unavailable
+  float grainMoisturePct;  // NAN when not measured / not calibrated
+  int16_t batteryPct;      // -1 when unknown
 };
 
-// Simple ring buffer kept in RAM; survives Wi-Fi outages (not power loss).
-static const int BUFFER_SIZE = 96;   // 8 hours at 5-minute intervals
-static Reading buffer[BUFFER_SIZE];
-static int bufHead = 0, bufCount = 0;
-static uint32_t sampleCounter = 0;
+static const char* QUEUE_FILE = "/queue.bin";
+static uint32_t queueOffset = 0;  // index of the oldest unsent record (persisted in NVS)
+static uint32_t droppedReadings = 0;
 
-static void pushReading(const Reading& r) {
-  int idx = (bufHead + bufCount) % BUFFER_SIZE;
-  if (bufCount == BUFFER_SIZE) bufHead = (bufHead + 1) % BUFFER_SIZE;  // drop oldest
-  else bufCount++;
-  buffer[idx] = r;
+static uint32_t queueTotal() {
+  File f = LittleFS.open(QUEUE_FILE, "r");
+  if (!f) return 0;
+  uint32_t n = f.size() / sizeof(Reading);
+  f.close();
+  return n;
+}
+
+static uint32_t queuePending() {
+  uint32_t total = queueTotal();
+  return total > queueOffset ? total - queueOffset : 0;
+}
+
+static bool queuePush(const Reading& r) {
+  if (queuePending() >= KS_QUEUE_MAX) {
+    droppedReadings++;  // keep the oldest data from the start of the outage
+    return false;
+  }
+  File f = LittleFS.open(QUEUE_FILE, "a");
+  if (!f) return false;
+  size_t written = f.write(reinterpret_cast<const uint8_t*>(&r), sizeof(Reading));
+  f.close();
+  return written == sizeof(Reading);
+}
+
+static bool queuePeek(Reading& r) {
+  File f = LittleFS.open(QUEUE_FILE, "r");
+  if (!f) return false;
+  bool ok = f.seek(queueOffset * sizeof(Reading)) &&
+            f.read(reinterpret_cast<uint8_t*>(&r), sizeof(Reading)) == sizeof(Reading);
+  f.close();
+  return ok;
+}
+
+static void queuePop() {
+  queueOffset++;
+  if (queueOffset >= queueTotal()) {  // fully drained: start a fresh file
+    LittleFS.remove(QUEUE_FILE);
+    queueOffset = 0;
+  }
+  prefs.putUInt("qoff", queueOffset);
 }
 
 static uint32_t nextSequence() {
   uint32_t seq = prefs.getUInt("seq", 0) + 1;
-  prefs.putUInt("seq", seq);  // persisted: event ids stay unique across reboots
+  prefs.putUInt("seq", seq);  // event ids stay unique across reboots
   return seq;
 }
 
-static void iso8601(time_t t, char* out, size_t n) {
-  struct tm tmv;
-  gmtime_r(&t, &tmv);
-  strftime(out, n, "%Y-%m-%dT%H:%M:%SZ", &tmv);
-}
-
-static void iotdaTime(time_t t, char* out, size_t n) {  // yyyyMMdd'T'HHmmss'Z'
-  struct tm tmv;
-  gmtime_r(&t, &tmv);
-  strftime(out, n, "%Y%m%dT%H%M%SZ", &tmv);
-}
-
+// ------------------------------------------------------------------ sensors
 static float readGrainMoisture() {
 #if KS_MOISTURE_PROBE_ENABLED
   const int raw[] = KS_MOISTURE_CAL_RAW;
   const float pct[] = KS_MOISTURE_CAL_PCT;
   long sum = 0;
-  for (int i = 0; i < 16; i++) { sum += analogRead(KS_MOISTURE_ADC_PIN); delay(5); }
+  for (int i = 0; i < 16; i++) {
+    sum += analogRead(KS_MOISTURE_ADC_PIN);
+    delay(5);
+  }
   int v = sum / 16;
   if (v < raw[0] || v > raw[KS_MOISTURE_CAL_N - 1]) return NAN;  // outside calibrated range
   for (int i = 0; i < KS_MOISTURE_CAL_N - 1; i++) {
@@ -95,8 +133,19 @@ static float readGrainMoisture() {
   return NAN;
 }
 
-static uint8_t readBattery() { return 255; }  // wire a voltage divider and map here if used
+static int16_t readBatteryPct() {
+#if KS_BATTERY_ADC_PIN >= 0
+  uint32_t mv = analogReadMilliVolts(KS_BATTERY_ADC_PIN) * KS_BATTERY_DIVIDER;
+  if (mv < 1000) return -1;  // no battery / divider not fitted
+  long pct = map(constrain((long)mv, KS_BATTERY_EMPTY_MV, KS_BATTERY_FULL_MV), KS_BATTERY_EMPTY_MV,
+                 KS_BATTERY_FULL_MV, 0, 100);
+  return (int16_t)pct;
+#else
+  return -1;
+#endif
+}
 
+// ------------------------------------------------------------------ connectivity
 static void connectWifi() {
   if (WiFi.status() == WL_CONNECTED) return;
   WiFi.mode(WIFI_STA);
@@ -106,14 +155,19 @@ static void connectWifi() {
 
 static bool timeValid() { return time(nullptr) > 1700000000; }
 
-// ---------------------------------------------------------------- transport 1: HTTPS
+static void iso8601(time_t t, char* out, size_t n) {
+  struct tm tmv;
+  gmtime_r(&t, &tmv);
+  strftime(out, n, "%Y-%m-%dT%H:%M:%SZ", &tmv);
+}
+
 #if KS_TRANSPORT == 1
 static bool sendHttps(const Reading& r) {
   JsonDocument doc;
   doc["event_id"] = r.eventId;
   doc["device_id"] = KS_DEVICE_CODE;
   char ts[24];
-  iso8601(r.measuredAt, ts, sizeof ts);
+  iso8601((time_t)r.measuredAt, ts, sizeof ts);
   doc["measured_at"] = ts;
   if (!isnan(r.temperatureC)) doc["temperature_c"] = roundf(r.temperatureC * 10) / 10;
   if (!isnan(r.humidityPct)) doc["relative_humidity_pct"] = roundf(r.humidityPct * 10) / 10;
@@ -121,7 +175,7 @@ static bool sendHttps(const Reading& r) {
     doc["grain_moisture_pct"] = roundf(r.grainMoisturePct * 10) / 10;
     doc["moisture_source"] = "device_probe";
   }
-  if (r.batteryPct != 255) doc["battery_pct"] = r.batteryPct;
+  if (r.batteryPct >= 0) doc["battery_pct"] = r.batteryPct;
   doc["rssi_dbm"] = WiFi.RSSI();
   doc["firmware_version"] = KS_FIRMWARE;
   String body;
@@ -134,8 +188,8 @@ static bool sendHttps(const Reading& r) {
   http.addHeader("X-Device-Key", KS_DEVICE_KEY);
   int code = http.POST(body);
   http.end();
-  // 201 stored, 200 duplicate (already stored) -> done. 4xx other than 429 will not succeed
-  // on retry (validation / no assignment), so drop instead of blocking the queue.
+  // 201 stored, 200 duplicate -> done. Other 4xx (except 429) will never succeed on retry
+  // (validation / no batch assignment), so drop them instead of blocking the queue.
   if (code == 200 || code == 201) return true;
   if (code >= 400 && code < 500 && code != 429) {
     Serial.printf("[ks] dropped %s: HTTP %d\n", r.eventId, code);
@@ -145,7 +199,6 @@ static bool sendHttps(const Reading& r) {
 }
 #endif
 
-// ---------------------------------------------------------------- transport 2: IoTDA MQTT
 #if KS_TRANSPORT == 2
 // Password = HMAC-SHA256(key = timestamp "YYYYMMDDHH", message = device secret), hex.
 static String iotdaPassword(const char* timestamp) {
@@ -182,8 +235,11 @@ static bool sendIotda(const Reading& r) {
   JsonDocument doc;
   JsonObject svc = doc["services"].add<JsonObject>();
   svc["service_id"] = KS_IOTDA_SERVICE_ID;
+  struct tm tmv;
+  time_t t = (time_t)r.measuredAt;
+  gmtime_r(&t, &tmv);
   char ts[20];
-  iotdaTime(r.measuredAt, ts, sizeof ts);
+  strftime(ts, sizeof ts, "%Y%m%dT%H%M%SZ", &tmv);
   svc["event_time"] = ts;
   JsonObject p = svc["properties"].to<JsonObject>();
   p["event_id"] = r.eventId;
@@ -193,7 +249,7 @@ static bool sendIotda(const Reading& r) {
     p["grain_moisture_pct"] = roundf(r.grainMoisturePct * 10) / 10;
     p["moisture_source"] = "device_probe";
   }
-  if (r.batteryPct != 255) p["battery_pct"] = r.batteryPct;
+  if (r.batteryPct >= 0) p["battery_pct"] = r.batteryPct;
   p["rssi_dbm"] = WiFi.RSSI();
   p["firmware_version"] = KS_FIRMWARE;
   String body;
@@ -211,47 +267,173 @@ static bool sendReading(const Reading& r) {
 #endif
 }
 
-static void flushBuffer() {
-  while (bufCount > 0 && WiFi.status() == WL_CONNECTED) {
-    if (!sendReading(buffer[bufHead])) break;  // keep order; retry next cycle
-    bufHead = (bufHead + 1) % BUFFER_SIZE;
-    bufCount--;
+static void flushQueue() {
+  Reading r;
+  while (WiFi.status() == WL_CONNECTED && queuePending() > 0 && queuePeek(r)) {
+    if (!sendReading(r)) break;  // keep order; retry next cycle
+    queuePop();
+  }
+}
+
+// ------------------------------------------------------------------ cloud-decided indicator
+enum Indicator { IND_OFF, IND_GREEN, IND_YELLOW, IND_RED };
+static Indicator indicator = IND_OFF;
+static bool buzzerOn = false;
+static String displayLines[4];
+static uint32_t pollIntervalS = KS_STATUS_POLL_S;
+static uint32_t lastStatusOkMs = 0;
+static bool cloudReachable = false;
+
+static bool pollStatus() {
+  if (WiFi.status() != WL_CONNECTED || strlen(KS_STATUS_URL) == 0) return false;
+  tls.setCACert(KS_API_ROOT_CA);
+  HTTPClient http;
+  if (!http.begin(tls, KS_STATUS_URL)) return false;
+  http.addHeader("X-Device-Key", KS_DEVICE_KEY);
+  int code = http.GET();
+  if (code != 200) {
+    http.end();
+    return false;
+  }
+  JsonDocument doc;
+  DeserializationError err = deserializeJson(doc, http.getStream());
+  http.end();
+  if (err) return false;
+  const char* ind = doc["indicator"] | "off";
+  indicator = !strcmp(ind, "red") ? IND_RED
+              : !strcmp(ind, "yellow") ? IND_YELLOW
+              : !strcmp(ind, "green") ? IND_GREEN
+                                      : IND_OFF;
+  buzzerOn = doc["buzzer"] | false;
+  for (int i = 0; i < 4; i++) displayLines[i] = "";
+  int i = 0;
+  for (JsonVariant line : doc["display_lines"].as<JsonArray>()) {
+    if (i < 4) displayLines[i++] = line.as<const char*>();
+  }
+  uint32_t interval = doc["poll_interval_s"] | (uint32_t)KS_STATUS_POLL_S;
+  pollIntervalS = constrain(interval, 15u, 3600u);
+  lastStatusOkMs = millis();
+  return true;
+}
+
+static void applyLeds() {
+  bool offline = !cloudReachable;
+  bool blink = (millis() / 500) % 2;
+  digitalWrite(KS_PIN_LED_GREEN, !offline && indicator == IND_GREEN);
+  // Offline: yellow blinks (design document §6); otherwise solid yellow means attention.
+  digitalWrite(KS_PIN_LED_YELLOW, offline ? blink : indicator == IND_YELLOW);
+  digitalWrite(KS_PIN_LED_RED, indicator == IND_RED);
+}
+
+static void beepPattern() {
+  for (int i = 0; i < 3; i++) {
+    digitalWrite(KS_PIN_BUZZER, HIGH);
+    delay(120);
+    digitalWrite(KS_PIN_BUZZER, LOW);
+    delay(120);
+  }
+}
+
+static float lastTemp = NAN, lastRh = NAN;
+
+static void renderOled() {
+  if (!oledOk) return;
+  oled.clearDisplay();
+  oled.setTextSize(1);
+  oled.setTextColor(SSD1306_WHITE);
+  oled.setCursor(0, 0);
+  oled.print("KavuSalama ");
+  oled.print(cloudReachable ? "ONLINE" : "OFFLINE");
+  oled.setCursor(0, 12);
+  if (isnan(lastTemp)) oled.print("T --");
+  else oled.printf("T %.1fC  RH %.0f%%", lastTemp, lastRh);
+  for (int i = 0; i < 3; i++) {
+    oled.setCursor(0, 24 + i * 10);
+    oled.print(displayLines[i]);
+  }
+  uint32_t pending = queuePending();
+  if (pending > 0) {
+    oled.setCursor(0, 56);
+    oled.printf("Queue: %lu", (unsigned long)pending);
+  } else if (displayLines[3].length()) {
+    oled.setCursor(0, 56);
+    oled.print(displayLines[3]);
+  }
+  oled.display();
+}
+
+// ------------------------------------------------------------------ main loop
+static uint32_t sampleCounter = 0;
+
+static void takeReading() {
+  if (!timeValid()) {
+    Serial.println("[ks] waiting for NTP time; reading skipped (timestamps must be real)");
+    return;
+  }
+  Reading r{};
+  r.measuredAt = (int64_t)time(nullptr);
+  r.temperatureC = shtOk ? sht31.readTemperature() : NAN;
+  r.humidityPct = shtOk ? sht31.readHumidity() : NAN;
+  r.grainMoisturePct = (sampleCounter % KS_MOISTURE_EVERY_N == 0) ? readGrainMoisture() : NAN;
+  r.batteryPct = readBatteryPct();
+  snprintf(r.eventId, sizeof r.eventId, "%s-%08lu", KS_DEVICE_CODE,
+           (unsigned long)nextSequence());
+  sampleCounter++;
+  lastTemp = r.temperatureC;
+  lastRh = r.humidityPct;
+  if (!isnan(r.temperatureC) || !isnan(r.humidityPct) || !isnan(r.grainMoisturePct)) {
+    if (!queuePush(r)) Serial.printf("[ks] queue full, %lu readings dropped\n", (unsigned long)droppedReadings);
   }
 }
 
 void setup() {
   Serial.begin(115200);
+  pinMode(KS_PIN_LED_GREEN, OUTPUT);
+  pinMode(KS_PIN_LED_YELLOW, OUTPUT);
+  pinMode(KS_PIN_LED_RED, OUTPUT);
+  pinMode(KS_PIN_BUZZER, OUTPUT);
   prefs.begin("kavusalama", false);
-  Wire.begin();
-  if (!sht31.begin(0x44)) Serial.println("[ks] SHT31 not found: temperature/humidity unavailable");
+  queueOffset = prefs.getUInt("qoff", 0);
+  if (!LittleFS.begin(true)) Serial.println("[ks] LittleFS mount failed: readings not buffered");
+  Wire.begin(KS_PIN_SDA, KS_PIN_SCL);
+  shtOk = sht31.begin(KS_SHT31_ADDR);
+  if (!shtOk) Serial.println("[ks] SHT31 not found: temperature/humidity unavailable");
+  oledOk = oled.begin(SSD1306_SWITCHCAPVCC, KS_OLED_ADDR);
+  displayLines[0] = KS_DEVICE_CODE;
+  displayLines[2] = "Starting...";
+  renderOled();
   connectWifi();
   configTime(0, 0, "pool.ntp.org", "time.google.com");
 }
 
 void loop() {
-  static uint32_t lastSample = 0;
+  static uint32_t lastSampleMs = 0, lastPollMs = 0, lastBeepMs = 0, lastRenderMs = 0;
+  static bool first = true;
   connectWifi();
 #if KS_TRANSPORT == 2
   mqtt.loop();
 #endif
-  if (millis() - lastSample >= KS_ENV_INTERVAL_S * 1000UL || lastSample == 0) {
-    lastSample = millis();
-    if (!timeValid()) {
-      Serial.println("[ks] waiting for NTP time; reading skipped (timestamps must be real)");
-    } else {
-      Reading r{};
-      r.measuredAt = time(nullptr);
-      r.temperatureC = sht31.readTemperature();   // NAN on failure
-      r.humidityPct = sht31.readHumidity();       // NAN on failure
-      r.grainMoisturePct = (sampleCounter % KS_MOISTURE_EVERY_N == 0) ? readGrainMoisture() : NAN;
-      r.batteryPct = readBattery();
-      snprintf(r.eventId, sizeof r.eventId, "%s-%08lu", KS_DEVICE_CODE, (unsigned long)nextSequence());
-      sampleCounter++;
-      if (!isnan(r.temperatureC) || !isnan(r.humidityPct) || !isnan(r.grainMoisturePct)) {
-        pushReading(r);
-      }
-    }
-    flushBuffer();
+  uint32_t now = millis();
+  if (first || now - lastSampleMs >= KS_ENV_INTERVAL_S * 1000UL) {
+    lastSampleMs = now;
+    takeReading();
+    flushQueue();
   }
-  delay(200);
+  if (first || now - lastPollMs >= pollIntervalS * 1000UL) {
+    lastPollMs = now;
+    if (pollStatus()) flushQueue();  // reconnected: send what was buffered
+  }
+  // The cloud counts as reachable if the last status poll succeeded within 3 intervals.
+  cloudReachable = lastStatusOkMs && (now - lastStatusOkMs) < pollIntervalS * 3000UL;
+  applyLeds();
+  if (buzzerOn && cloudReachable && (first || now - lastBeepMs >= KS_BUZZER_REPEAT_S * 1000UL)) {
+    lastBeepMs = now;
+    beepPattern();
+  }
+  if (now - lastRenderMs >= 1000) {
+    lastRenderMs = now;
+    renderOled();
+  }
+  first = false;
+  delay(50);
 }

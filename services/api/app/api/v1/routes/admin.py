@@ -16,7 +16,7 @@ from app.models.enums import Role
 from app.schemas.auth import AdminUserCreateIn, AdminUserUpdateIn, ResetTokenOut, UserOut
 from app.schemas.common import Page
 from app.schemas.other import AuditLogOut, CropCriteriaOut, CropCriteriaUpdateIn
-from app.services import audit
+from app.services import audit, notifications
 
 router = APIRouter(tags=["administration"])
 
@@ -179,6 +179,7 @@ def update_criteria(
         "humidity_exposure_hours",
         "max_storage_temp_c",
         "stale_after_minutes",
+        "moisture_sample_spread_pct",
     }
     values_changed = False
     for k, v in data.items():
@@ -247,4 +248,6 @@ def audit_logs(
 def run_monitor(request: Request, admin: AdminUser, db: DbSession):
     """Run stale-data and device-offline checks immediately (they also run periodically)."""
     summary = run_checks(db)
+    if notifications.sms_available():
+        summary["sms"] = notifications.dispatch_pending(db)
     return summary

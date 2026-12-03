@@ -7,6 +7,19 @@ KavuSalama turns grain moisture, temperature and humidity measurements into clea
 bilingual (Kiswahili/English) recommendations: keep drying, remeasure, improve ventilation, or
 proceed with the remaining storage checks.
 
+**Highlights**
+
+* **Moisture assessment** with a calibrated handheld meter (3–5 samples): mean, spread, and an
+  *uneven drying* warning when samples disagree.
+* **Device feedback**: the ESP32 node's green/yellow/red LEDs, buzzer and OLED show the same
+  state as the app, decided in the cloud; acknowledging an alert silences the buzzer.
+* **Huawei Cloud**: IoTDA device data forwarding, **Message & SMS** for critical alerts,
+  **ModelArts** real-time service for drying insights (equilibrium moisture + time-to-dry
+  estimate), **MindSpore** calibration script, and an optional **ModelArts Studio** assistant
+  that explains a batch in plain Kiswahili/English.
+* **Offline-first PWA**: cached data, queued batch creation, edits and measurements with
+  conflict detection; flash buffer of ~7 days on the device.
+
 > **Scope limitation.** KavuSalama compares measurements against configured criteria. It
 > does **not** measure aflatoxins, does **not** certify that grain is safe, and does **not**
 > prevent spoilage by itself. Meeting the moisture criterion is always reported as *one*
@@ -23,16 +36,23 @@ proceed with the remaining storage checks.
 | Rules engine (deterministic, bilingual, versioned) | `services/api/app/rules` | Working, unit-tested |
 | Huawei IoTDA data-forwarding adapter | `services/api/app/integrations/huawei_iotda` | Implemented against the official docs and tested with the documented signature vector; **not yet verified against a live IoTDA instance** (needs credentials) |
 | IoT simulator (scenarios, clearly labelled simulated data) | `simulator/` | Working |
-| ESP32 firmware (PlatformIO; HTTPS or IoTDA MQTT) | `firmware/esp32` | Compiles for `esp32dev` (both transports); **not yet tested on hardware** |
+| ESP32 firmware (PlatformIO; SHT31, OLED, LEDs, buzzer, flash queue; HTTPS or IoTDA MQTT) | `firmware/esp32` | Compiles for `esp32dev` (both transports); **not yet tested on hardware** |
 | Docker / Compose / Nginx (+TLS), backups | `infrastructure/`, `docker-compose*.yml`, `scripts/` | Local stack verified; Huawei Cloud deployment **not yet performed** |
-| Optional AI interface (ModelArts / MindSpore) | `services/api/app/integrations/ai` | Interface only; disabled; no predictions generated |
+| Huawei Cloud Message & SMS (critical-alert SMS, outbox + retries) | `services/api/app/integrations/huawei_sms`, `app/services/notifications.py` | Implemented from the official docs, unit-tested (signing, retries, opt-in); **not yet sent through a real SMS application** (needs credentials) |
+| Insights model (equilibrium moisture, drying estimate) + ModelArts package + MindSpore calibration | `services/api/app/integrations/ai/drying_model.py`, `ml/` | Built-in model tested; ModelArts package **not yet deployed**; MindSpore script **not run** (needs real data) |
+| AI assistant (Huawei ModelArts Studio / MaaS, OpenAI-compatible) | `services/api/app/integrations/huawei_maas`, `app/services/assistant.py` | Optional, off by default; tested with a stub transport; **not yet called with a real API key** |
+| Spoilage-risk prediction | `services/api/app/integrations/ai/provider.py` | Disabled: no validated model, no predictions generated |
 | Docs | `docs/` | Architecture, Huawei Cloud, demo guide, AI roadmap |
 
 ## Architecture
 
 ```mermaid
 flowchart LR
-  ESP32[ESP32 node<br/>SHT31 + optional calibrated probe] -- MQTT/TLS --> IoTDA[Huawei Cloud IoTDA]
+  ESP32[ESP32 node<br/>SHT31 · OLED · LEDs · buzzer] -- MQTT/TLS --> IoTDA[Huawei Cloud IoTDA]
+  API -. device-status: LEDs/OLED .-> ESP32
+  API -- alert SMS --> SMS[Huawei Cloud<br/>Message & SMS]
+  API -- insights --> MA[Huawei ModelArts<br/>real-time service]
+  API -. optional assistant .-> MAAS[ModelArts Studio<br/>MaaS]
   ESP32 -. HTTPS + device key .-> API
   SIM[Simulator<br/>simulated data] -- HTTPS + device key --> API
   IoTDA -- HTTP(S) push<br/>token signature --> API[FastAPI on ECS<br/>rules engine · alerts · monitor]
@@ -102,9 +122,9 @@ cd services/api && .venv/bin/python -m app.cli create-admin --email admin@exampl
 
 | Suite | Command | Result (this repository) |
 |---|---|---|
-| API: rules, auth, authorization, batches, devices, telemetry, duplicates, invalid values, alerts, offline idempotency, IoTDA, monitor, reports (PostgreSQL) | `cd services/api && .venv/bin/pytest` | 96 passed, 89 % coverage |
-| Web unit/component: i18n parity, sync engine, cache fallback, forms, password show/hide + strength, two-step registration, status components | `cd apps/web && pnpm test` | 28 passed |
-| End-to-end (Playwright, running stack): farmer login → create batch → simulated measurement → warning → dashboard → acknowledge; offline create → reconnect → sync → offline reload; cross-account denial; two-step registration with password show/hide, then phone login (desktop + mobile) | `cd apps/web && pnpm e2e` | 6 passed |
+| API: rules, auth, authorization, batches, devices, telemetry, duplicates, invalid values, alerts, offline idempotency and edit conflicts, IoTDA, monitor, reports, moisture assessment, device indicator, SMS outbox + Huawei signing, insights model, assistant guardrails (PostgreSQL) | `cd services/api && .venv/bin/pytest` | 140 passed |
+| Web unit/component: i18n parity, sync engine, cache fallback, forms, password show/hide + strength, two-step registration, status components, offline PATCH + edit conflict | `cd apps/web && pnpm test` | 29 passed |
+| End-to-end (Playwright, running stack): farmer login → create batch → simulated measurement → warning → dashboard → acknowledge; offline create → reconnect → sync → offline reload; cross-account denial; two-step registration with password show/hide, then phone login (desktop + mobile); multi-sample moisture assessment flags uneven drying | `cd apps/web && pnpm e2e` | 7 passed |
 | Lint / types | `ruff check`, `pnpm lint`, `pnpm typecheck` | clean |
 
 The API tests need a PostgreSQL database (default
@@ -136,19 +156,23 @@ and `E2E_ADMIN_PASSWORD` (default `Demo-kavu-2026`) as needed. CI runs all suite
 ## Documentation
 
 * [`docs/architecture.md`](docs/architecture.md): components, data model, API, rules engine, offline design, security
-* [`docs/huawei-cloud.md`](docs/huawei-cloud.md): ECS/RDS deployment, HTTPS, backups, IoTDA product model & forwarding
+* [`docs/huawei-cloud.md`](docs/huawei-cloud.md): ECS/RDS deployment, HTTPS, backups, IoTDA, Message & SMS, ModelArts, ModelArts Studio
 * [`docs/demo-guide.md`](docs/demo-guide.md): step-by-step competition demonstration
-* [`docs/ai-roadmap.md`](docs/ai-roadmap.md): optional ModelArts / MindSpore plan (AI disabled in MVP)
+* [`ml/README.md`](ml/README.md): insights model on ModelArts, MindSpore calibration, assistant
+* [`docs/ai-roadmap.md`](docs/ai-roadmap.md): spoilage-risk prediction plan (disabled until validated)
 * [`firmware/esp32/README.md`](firmware/esp32/README.md): hardware, calibration, transports
 
 ## Known limitations / requires configuration
 
-* **Huawei Cloud**: deployment and IoTDA forwarding are documented and implemented but have not
-  been run against real Huawei Cloud services (no credentials in this environment).
-* **Password reset delivery**: no SMS/email provider is integrated. Reset tokens are logged in
-  development; in production an administrator issues a one-time link (audit-logged).
-  Notification channels SMS/email are shown as "not yet connected".
-* **Grain moisture probe**: the firmware reports probe moisture only after calibration;
-  otherwise farmers record calibrated-meter readings manually.
+* **Huawei Cloud**: deployment, IoTDA forwarding, SMS, ModelArts and ModelArts Studio are
+  documented and implemented from the official docs but have not been run against real Huawei
+  Cloud services (no credentials in this environment).
+* **Password reset delivery**: reset tokens are logged in development; in production an
+  administrator issues a one-time link (audit-logged). SMS is used for alerts only; email is
+  shown as "not yet connected".
+* **Insights are estimates** from a published physical model fitted to the batch's own
+  readings; they have not been validated against field drying trials in Tanzania yet.
+* **Grain moisture probe**: off by default; farmers record calibrated handheld-meter readings
+  (Moisture assessment). The firmware reports probe moisture only after calibration.
 * **Rate limiting** is in-process (single API instance); use Redis (Huawei DCS) when scaling out.
 * **Criteria values** must be reviewed with local extension officers / TBS before operational use.

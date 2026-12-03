@@ -10,7 +10,10 @@
 | Monitor job | asyncio task inside the API (Postgres advisory lock) | Device-offline and stale-data checks every `KS_MONITOR_INTERVAL_SECONDS` |
 | IoTDA adapter | `app/integrations/huawei_iotda` | Verifies IoTDA push signature, normalises `device.property/report` messages |
 | Simulator | Python stdlib script | Labelled simulated telemetry through the device API |
-| Firmware | ESP32 + Arduino (PlatformIO) | Sensing, buffering, HTTPS or IoTDA MQTT |
+| Firmware | ESP32 + Arduino (PlatformIO) | Sensing, flash buffering, HTTPS or IoTDA MQTT; LEDs/buzzer/OLED driven by `/telemetry/device-status` |
+| Notification outbox | `notifications` table + `app/services/notifications.py` | Alert SMS through Huawei Cloud Message & SMS (or console in dev), retried, status shown on the alert |
+| Insights model | `app/integrations/ai/drying_model.py` (in-process or Huawei ModelArts real-time service) | Equilibrium moisture of the store air and drying-time estimate; advisory only |
+| Assistant (optional) | Huawei ModelArts Studio (MaaS), `app/services/assistant.py` | Plain-language explanation grounded on the batch's data; guardrailed; off by default |
 
 The browser only talks to its own origin (`/api/v1/...`); Nginx (production) or the Next.js
 rewrite (development) forwards `/api` to FastAPI. This keeps the session cookie first-party.
@@ -48,11 +51,12 @@ Highlights (see `services/api/app/models`, migration `alembic/versions/*_0001_in
 |---|---|
 | Auth | `POST /auth/register`, `POST /auth/login`, `POST /auth/logout`, `GET/PATCH /auth/me`, `POST /auth/change-password`, `POST /auth/forgot-password`, `POST /auth/reset-password` |
 | Dashboard | `GET /dashboard` |
-| Batches | `GET/POST /batches`, `GET/PATCH/DELETE /batches/{id}`, `GET /batches/{id}/measurements`, `POST /batches/{id}/measurements/manual`, `POST /batches/{id}/shares`, `DELETE /batches/{id}/shares/{officer_id}`, `GET/POST /batches/{id}/inspections` |
+| Batches | `GET/POST /batches`, `GET/PATCH/DELETE /batches/{id}` (PATCH accepts `expected_updated_at` → 409 `edit_conflict`), `GET /batches/{id}/measurements`, `POST /batches/{id}/measurements/manual` (single value or 2–10 `samples` from a handheld meter), `GET /batches/{id}/insights`, `POST /batches/{id}/assistant`, `POST /batches/{id}/shares`, `DELETE /batches/{id}/shares/{officer_id}`, `GET/POST /batches/{id}/inspections` |
 | Alerts | `GET /alerts`, `GET /alerts/{id}`, `PATCH /alerts/{id}/acknowledge`, `PATCH /alerts/{id}/resolve`, `POST /alerts/{id}/actions` |
-| Devices | `GET/POST /devices`, `GET/PATCH /devices/{id}`, `POST /devices/{id}/assign`, `POST /devices/{id}/credentials`, `GET /devices/{id}/measurements` |
+| Devices | `GET/POST /devices`, `GET/PATCH /devices/{id}`, `POST /devices/{id}/assign`, `POST /devices/{id}/credentials`, `GET /devices/{id}/measurements`, `GET /devices/{id}/indicator` |
+| Notifications | `GET /notifications/channels` |
 | Reports | `GET /reports/batches/{id}`, `GET /reports/batches/{id}/export` (CSV) |
-| Telemetry | `POST /telemetry/measurements` (`X-Device-Key`), `POST /integrations/huawei-iotda/push` (IoTDA token signature) |
+| Telemetry | `POST /telemetry/measurements`, `GET /telemetry/device-status` (both `X-Device-Key`), `POST /integrations/huawei-iotda/push` (IoTDA token signature) |
 | Admin | `GET/POST /admin/users`, `PATCH /admin/users/{id}`, `POST /admin/users/{id}/reset-token`, `GET /crop-criteria`, `PATCH /admin/crop-criteria/{id}`, `GET /admin/audit-logs`, `POST /admin/monitor/run` |
 | Ops | `GET /health`, `GET /health/ready`, `GET /ai/status` |
 
@@ -97,6 +101,7 @@ rule_version)`.
 |---|---|---|
 | `MOISTURE_INVALID` | moisture outside plausible meter range | remeasure; check calibration |
 | `MOISTURE_ABOVE_CRITERION` | moisture > crop criterion | continue drying and remeasure |
+| `MOISTURE_UNEVEN` | handheld-meter samples spread more than `moisture_sample_spread_pct` (default 2.0 points), or the mean meets the criterion while a sample does not | turn and mix, dry the wettest part, re-sample |
 | `MOISTURE_CRITERION_MET` (no alert) | moisture ≤ criterion | "criterion met — other storage requirements still need checking"; never "safe" |
 | `HUMIDITY_PROLONGED` | RH continuously above threshold for ≥ N h (gaps > 90 min break continuity; only VALID readings) | ventilation / remeasure |
 | `TEMPERATURE_ABOVE_CRITERION` | optional, only if configured | inspect store |
@@ -111,6 +116,39 @@ Batch status is **never** changed automatically.
 Dashboard status (`overall_batch_status`, most conservative first): device offline →
 inspection required → continue drying → measurement unavailable → *criterion met, proceed
 with further checks*.
+
+## Device feedback (LEDs, buzzer, OLED)
+
+`app/services/indicator.py` turns the device's batch state into what the node shows: **red**
+(an open critical alert; the buzzer sounds until someone acknowledges it), **yellow**
+(warnings, or acknowledged critical alerts whose condition persists), **green** (no active
+condition), **off** (not assigned). Alerts whose condition has already cleared do not count.
+The same object is shown in the app (Devices, Monitoring) as a live preview, so a farmer sees
+exactly what the box in the store shows.
+
+## Alert SMS (Huawei Cloud Message & SMS)
+
+When a new alert at or above `KS_SMS_MIN_SEVERITY` is raised, one `notifications` row per
+opted-in recipient (owner with a phone number and the SMS preference on) is written in the
+same transaction (outbox pattern). After the response is sent, a background task delivers
+pending rows through `batchSendSms` (WSSE `PasswordDigest = Base64(SHA256(nonce + created +
+app_secret))`), retrying network errors up to 3 times; the monitor job picks up anything left
+over. Simulator data does not trigger SMS unless `KS_SMS_INCLUDE_SIMULATED=true`. Phone numbers
+are stored masked in the outbox. The alert detail page shows delivery status.
+
+## Insights and assistant (Huawei ModelArts)
+
+* **Insights** (`GET /batches/{id}/insights`): equilibrium moisture content of the store air
+  (ASABE D245 modified Henderson, shelled corn) compared with the criterion ("this air will
+  re-wet grain"), and a drying-time estimate fitted to the batch's own readings
+  (`M(t) = Me + (M0 − Me)e^(−kt)`) with a confidence level. Runs in-process or on a ModelArts
+  real-time service with the identical code (`ml/modelarts`); a failing service falls back to
+  the local model and says so. Estimates never change statuses or alerts.
+* **Assistant** (`POST /batches/{id}/assistant`): sends the batch's rule evaluation, latest
+  readings, open alerts and insights to a ModelArts Studio model (OpenAI-compatible chat
+  completions) with a system prompt that forbids safety/aflatoxin claims; answers containing
+  such phrases are replaced by the rule-based explanation. Rate-limited per user; hidden
+  in the UI unless configured.
 
 ## Offline-first web app
 

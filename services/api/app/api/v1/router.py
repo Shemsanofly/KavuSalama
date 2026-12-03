@@ -9,10 +9,23 @@ from app.api.v1.routes import (
     dashboard,
     devices,
     health,
+    notifications,
     reports,
     telemetry,
 )
 
 api_router = APIRouter(prefix="/api/v1")
-for module in (health, auth, dashboard, batches, alerts, devices, reports, telemetry, admin, ai):
+for module in (
+    health,
+    auth,
+    dashboard,
+    batches,
+    alerts,
+    devices,
+    reports,
+    telemetry,
+    admin,
+    ai,
+    notifications,
+):
     api_router.include_router(module.router)

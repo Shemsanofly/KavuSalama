@@ -1,13 +1,17 @@
 import uuid
 from datetime import datetime
+from decimal import Decimal
 from typing import Annotated
 
-from fastapi import APIRouter, Query, Request, Response, status
+import httpx
+from fastapi import APIRouter, BackgroundTasks, Query, Request, Response, status
 from sqlalchemy import func, or_, select
 from sqlalchemy.exc import IntegrityError
 
 from app.api.deps import CurrentUser, DbSession, FarmerOrAdmin
-from app.core.errors import bad_request, conflict, forbidden, not_found
+from app.core.config import get_settings
+from app.core.errors import AppError, bad_request, conflict, forbidden, not_found
+from app.core.rate_limit import limiter
 from app.models import BatchShare, GrainBatch, Inspection, Measurement, User
 from app.models.enums import BatchStatus, MeasurementSource, QualityStatus, Role
 from app.repositories.access import (
@@ -18,6 +22,7 @@ from app.repositories.access import (
 )
 from app.rules import engine
 from app.schemas.batch import (
+    AssistantIn,
     BatchCreateIn,
     BatchDetailOut,
     BatchOut,
@@ -29,7 +34,7 @@ from app.schemas.batch import (
 )
 from app.schemas.common import Message, Page
 from app.schemas.measurement import IngestResultOut, ManualMeasurementIn, MeasurementOut
-from app.services import audit, telemetry
+from app.services import assistant, audit, insights, notifications, telemetry
 from app.services import batches as batch_service
 from app.services.criteria import get_criteria_row, to_engine
 from app.services.users import find_user_by_identifier
@@ -190,6 +195,15 @@ def update_batch(
 ):
     batch = get_editable_batch(db, user, batch_id)
     data = payload.model_dump(exclude_unset=True)
+    expected = data.pop("expected_updated_at", None)
+    if expected is not None and abs((batch.updated_at - expected).total_seconds()) > 0.001:
+        if _already_applied(batch, data):
+            return _detail(db, user, batch)  # replay of an edit that already reached the server
+        raise conflict(
+            "edit_conflict",
+            "The batch was changed by someone else after this edit was prepared",
+            {"current_updated_at": batch.updated_at.isoformat()},
+        )
     if batch.status == BatchStatus.CLOSED and set(data) - {"notes"}:
         raise conflict("batch_closed", "A closed batch can only have its notes changed")
     new_status = data.pop("status", None)
@@ -214,6 +228,19 @@ def update_batch(
             )
     db.commit()
     return _detail(db, user, batch)
+
+
+def _already_applied(batch: GrainBatch, data: dict) -> bool:
+    for field, value in data.items():
+        current = getattr(batch, field)
+        if field == "storage_location" and value:
+            value = value.strip()
+        if field == "quantity_value" and value is not None and current is not None:
+            if Decimal(str(value)) != Decimal(str(current)):
+                return False
+        elif current != value:
+            return False
+    return bool(data)
 
 
 @router.delete("/{batch_id}", response_model=Message)
@@ -286,21 +313,63 @@ def manual_measurement(
     response: Response,
     user: CurrentUser,
     db: DbSession,
+    background: BackgroundTasks,
 ):
     batch = get_editable_batch(db, user, batch_id)
+    moisture = payload.grain_moisture_pct
+    raw = None
+    if payload.samples:
+        moisture = (sum(payload.samples) / len(payload.samples)).quantize(Decimal("0.01"))
+        raw = {
+            "assessment": {
+                "samples": [str(s) for s in payload.samples],
+                "meter_model": payload.meter_model,
+            }
+        }
+    elif payload.meter_model:
+        raw = {"assessment": {"meter_model": payload.meter_model}}
     obs = telemetry.Observation(
         event_id=payload.event_id or f"manual-{uuid.uuid4()}",
         measured_at=payload.measured_at,
-        grain_moisture_pct=payload.grain_moisture_pct,
+        grain_moisture_pct=moisture,
+        samples=list(payload.samples) if payload.samples else None,
+        raw=raw,
         temperature_c=payload.temperature_c,
         relative_humidity_pct=payload.relative_humidity_pct,
         moisture_method=payload.moisture_method,
         note=payload.note,
     )
     result = telemetry.record_manual_measurement(db, user, batch, obs)
+    if result.alerts_raised:
+        background.add_task(notifications.dispatch_in_background)
     if result.status == "duplicate":
         response.status_code = status.HTTP_200_OK
     return result
+
+
+@router.get("/{batch_id}/insights")
+def batch_insights(batch_id: uuid.UUID, user: CurrentUser, db: DbSession):
+    """Equilibrium moisture of the store air and drying-time estimate (built-in model or
+    Huawei ModelArts). Estimates only: they never change status or alerts."""
+    return insights.batch_insights(db, get_visible_batch(db, user, batch_id))
+
+
+@router.post("/{batch_id}/assistant")
+def batch_assistant(
+    batch_id: uuid.UUID, payload: AssistantIn, request: Request, user: CurrentUser, db: DbSession
+):
+    """AI explanation of the batch's situation (Huawei ModelArts Studio). Off by default."""
+    if not assistant.assistant_available():
+        raise AppError(404, "assistant_disabled", "The AI assistant is not configured")
+    batch = get_visible_batch(db, user, batch_id)
+    s = get_settings()
+    if not limiter.hit(f"assistant:{user.id}", s.rate_limit_assistant_per_minute):
+        raise AppError(429, "rate_limited", "Too many assistant requests. Try again shortly.")
+    lang = (payload.language or user.preferred_language).value
+    try:
+        return assistant.explain(db, batch, lang, payload.question)
+    except httpx.HTTPError as exc:
+        raise AppError(503, "assistant_unavailable", "The AI assistant is unavailable") from exc
 
 
 # ------------------------------------------------------------------ sharing

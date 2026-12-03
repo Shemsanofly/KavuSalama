@@ -27,6 +27,7 @@ def to_engine(row: CropCriteria) -> Criteria:
         humidity_exposure_hours=row.humidity_exposure_hours,
         stale_after_minutes=row.stale_after_minutes,
         max_storage_temp_c=row.max_storage_temp_c,
+        moisture_sample_spread_pct=row.moisture_sample_spread_pct,
         version=row.version,
     )
 

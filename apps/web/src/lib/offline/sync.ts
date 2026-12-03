@@ -39,10 +39,11 @@ export async function enqueue(params: {
   body: Record<string, unknown>;
   label: string;
   dependsOn?: string;
+  method?: "POST" | "PATCH";
 }): Promise<OutboxItem> {
   const item: OutboxItem = {
     ...params,
-    method: "POST",
+    method: params.method ?? "POST",
     status: "pending",
     attempts: 0,
     lastError: null,

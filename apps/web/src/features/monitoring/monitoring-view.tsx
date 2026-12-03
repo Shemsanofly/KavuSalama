@@ -22,6 +22,7 @@ import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useBatch, useBatches, useCriteria, useMeasurements } from "@/features/batches/hooks";
 import { ManualMeasurementDialog } from "@/features/batches/manual-measurement-dialog";
 import { MeasurementsTable } from "@/features/batches/measurements-table";
+import { DeviceIndicatorPreview } from "@/features/devices/device-indicator";
 import { formatDateTime, formatPct, formatTemp } from "@/lib/format";
 import { useI18n } from "@/lib/i18n";
 import { num } from "@/lib/utils";
@@ -134,6 +135,7 @@ export function MonitoringView() {
               </CardContent>
             </Card>
           )}
+          {b?.device && <DeviceIndicatorPreview deviceId={b.device.id} />}
           {b && !b.device && (
             <Callout tone="info">
               <div className="flex flex-wrap items-center justify-between gap-2">

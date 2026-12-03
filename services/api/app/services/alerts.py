@@ -12,6 +12,7 @@ from app.core.errors import bad_request
 from app.models import Alert, AlertAction, User
 from app.models.enums import AlertActionType, AlertStatus
 from app.rules.engine import RuleResult
+from app.services import notifications
 
 # Which open alerts a new result makes obsolete (the condition is no longer present).
 CLEARS: dict[str, tuple[str, ...]] = {
@@ -75,6 +76,7 @@ def raise_alert(
         try:
             with db.begin_nested():
                 db.add(alert)
+            notifications.queue_for_alert(db, alert)  # SMS for new critical alerts
             return alert
         except IntegrityError:
             existing = _open_alert(db, key)  # concurrent insert won the race

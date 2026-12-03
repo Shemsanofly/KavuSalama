@@ -1,31 +1,52 @@
 # KavuSalama ESP32 firmware
 
-PlatformIO project for the monitoring node.
+PlatformIO project for the monitoring node described in the KavuSalama design document.
 
-| Part | Purpose |
-|---|---|
-| ESP32 DevKit (ESP32-WROOM-32) | Wi-Fi, TLS, scheduling |
-| SHT31 (I²C, addr 0x44) | Storage temperature and relative humidity (continuous) |
-| Capacitive grain probe on GPIO34 (optional) | Grain moisture, **only after calibration** |
+| Part | Pin(s) | Purpose |
+|---|---|---|
+| ESP32 DevKit (ESP32-WROOM-32) | – | Wi-Fi, TLS, scheduling, flash buffer |
+| SHT31 (I²C, 0x44) | SDA GPIO21, SCL GPIO22 | Storage-air temperature and relative humidity (continuous) |
+| 0.96" SSD1306 OLED (I²C, 0x3C) | shares GPIO21/22 | Status, latest T/RH, readings waiting, battery |
+| Green / yellow / red LEDs (via resistors) | GPIO25 / 26 / 27 | Normal / attention or offline (blinking) / critical |
+| Buzzer (via transistor) | GPIO32 | Beeps while a critical alert is open and not yet acknowledged |
+| Battery voltage divider (optional) | GPIO35 (ADC) | Battery level on the OLED and in telemetry |
+| Capacitive grain probe (optional) | GPIO34 (ADC) | Grain moisture, **only after calibration** (off by default) |
+
+Grain moisture normally comes from a **calibrated handheld meter** (e.g. Kett PM650): the
+farmer takes 3–5 samples and enters them in the app (*Pima unyevu* / Moisture assessment).
+The SHT31 never estimates grain moisture.
 
 ## Build
 
 ```bash
 cp include/config.example.h include/secrets.h   # fill in Wi-Fi, device code and credentials
+```
+
+```bash
 pio run && pio run -t upload && pio device monitor
 ```
 
 ## Behaviour
 
-* Temperature/RH every `KS_ENV_INTERVAL_S` (default 5 min); grain moisture every
-  `KS_MOISTURE_EVERY_N` samples **only if** `KS_MOISTURE_PROBE_ENABLED` and the reading lies
-  inside the calibration table. Otherwise `grain_moisture_pct` is omitted (stored as NULL);
-  the backend never invents a value. Farmers can always enter calibrated-meter readings
-  manually in the web app.
+* Temperature/RH every `KS_ENV_INTERVAL_S` (default 5 min). Grain moisture is sent only if
+  `KS_MOISTURE_PROBE_ENABLED` and the reading lies inside the calibration table; otherwise
+  the field is omitted (stored as NULL), never invented.
 * No reading is sent before NTP time is valid (timestamps must be real).
-* `event_id = <device code>-<persistent sequence>`; the sequence is stored in NVS so ids stay
-  unique across reboots, and the backend de-duplicates resends.
-* Readings are buffered (96 in RAM ≈ 8 h) during outages and resent in order.
+* `event_id = <device code>-<persistent sequence>` (NVS), so ids stay unique across reboots and
+  the backend de-duplicates resends.
+* **Flash offline buffer**: readings that cannot be sent are appended to `/queue.bin` on
+  LittleFS (up to `KS_QUEUE_MAX` = 2000 ≈ 7 days at 5-minute intervals; the oldest are dropped
+  first when full). The read offset is kept in NVS, so the queue survives power loss, and is
+  sent in order when the connection returns.
+* **Device feedback driven by the cloud**: every `poll_interval_s` (server-controlled,
+  default 60 s) the node calls `GET /api/v1/telemetry/device-status` with its device key. The
+  API answers with the indicator colour, whether the buzzer should sound, and up to four
+  21-character OLED lines in the owner's language. The colour comes from the same rules
+  engine and open alerts the app shows, so the LEDs, the OLED and the app always agree.
+  Acknowledging the alert in the app silences the buzzer at the next poll; resolving it (or
+  the condition clearing) returns the LED to green/yellow.
+* While the API is unreachable the yellow LED blinks and the OLED shows the number of queued
+  readings.
 
 ## Transports
 
@@ -34,11 +55,11 @@ pio run && pio run -t upload && pio device monitor
 2. **Huawei IoTDA** (`KS_TRANSPORT 2`): MQTT over TLS to the IoTDA device endpoint, publishing
    to `$oc/devices/{device_id}/sys/properties/report` with service `GrainMonitor`.
    Authentication follows the IoTDA documentation: `clientId = {device_id}_0_1_{YYYYMMDDHH}`,
-   `username = device_id`, `password = HMAC-SHA256(key=YYYYMMDDHH, msg=secret)` (hex). The
-   backend's HMAC/signature helpers are tested against the documented test vectors.
-   Configure IoTDA data forwarding to the API as described in `docs/huawei-cloud.md`.
+   `username = device_id`, `password = HMAC-SHA256(key=YYYYMMDDHH, msg=secret)` (hex).
+   Configure IoTDA data forwarding to the API as described in `docs/huawei-cloud.md`. The
+   status poll (LEDs/OLED) still uses HTTPS with the device key.
 
-## Calibration (required before reporting grain moisture)
+## Calibration (only if you enable the probe)
 
 Capacitive readings depend on grain variety, temperature, bulk density and probe geometry.
 Collect paired readings (probe raw ADC vs. a calibrated reference meter) across the working
@@ -46,7 +67,7 @@ range (≈10–22 % for maize), fill `KS_MOISTURE_CAL_RAW/PCT`, and validate on 
 
 ## Status
 
-* **Compiles** with PlatformIO (`espressif32@6.9.0`, board `esp32dev`) for both transports
-  (HTTPS: RAM 16 %, flash 72 %; IoTDA MQTT: RAM 16 %, flash 71 %).
+* **Compiles** with PlatformIO (`espressif32@6.9.0`, board `esp32dev`, Adafruit SSD1306
+  2.5.13) for both transports (RAM ≈15 %, flash ≈78 %).
 * **Not yet flashed or tested on hardware**, and not yet connected to a real IoTDA instance.
   Bring it up on a bench, verify sensor readings against a reference instrument, then field-test.

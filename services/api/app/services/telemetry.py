@@ -39,7 +39,16 @@ class Observation:
     firmware_version: str | None = None
     simulated: bool = False
     note: str | None = None
+    samples: list[Decimal] | None = None
     raw: dict | None = field(default=None)
+
+
+def _assessment_summary(samples: list[Decimal] | None) -> dict | None:
+    if not samples:
+        return None
+    lo, hi = min(samples), max(samples)
+    mean = (sum(samples) / len(samples)).quantize(Decimal("0.01"))
+    return {"count": len(samples), "mean": mean, "min": lo, "max": hi, "spread": hi - lo}
 
 
 def _check_timestamp(measured_at: datetime, now: datetime) -> None:
@@ -199,6 +208,13 @@ def _store_and_evaluate(
     humidity = engine.evaluate_humidity_exposure(criteria, recent)
     if humidity:
         results.append(humidity)
+    spread = (
+        engine.evaluate_sample_spread(criteria, obs.samples)
+        if obs.samples and is_newest_moisture
+        else None
+    )
+    if spread:
+        results.append(spread)
 
     raised: list[uuid.UUID] = []
     device_id = device.id if device else None
@@ -219,6 +235,8 @@ def _store_and_evaluate(
         alert_service.clear_conditions(db, cleared, batch_id=batch.id, device_id=device_id)
 
     to_clear: list[str] = []
+    if obs.samples and is_newest_moisture and spread is None:
+        to_clear.append("MOISTURE_UNEVEN")  # a new multi-sample assessment came out even
     if is_newest:
         to_clear.append("DATA_STALE")
         env_ok = quality.environment_plausible
@@ -253,6 +271,7 @@ def _store_and_evaluate(
         is_simulated=is_simulated,
         evaluations=[RuleResultOut(**r.to_dict()) for r in results],
         alerts_raised=raised,
+        assessment=_assessment_summary(obs.samples),
     )
 
 

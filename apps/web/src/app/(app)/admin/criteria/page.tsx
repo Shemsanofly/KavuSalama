@@ -27,6 +27,7 @@ const FIELDS: { key: keyof CropCriteria; label: TKey; step: string }[] = [
   { key: "humidity_exposure_hours", label: "admin.exposureHours", step: "0.5" },
   { key: "max_storage_temp_c", label: "admin.maxTemp", step: "0.5" },
   { key: "stale_after_minutes", label: "admin.staleMinutes", step: "1" },
+  { key: "moisture_sample_spread_pct", label: "admin.spread", step: "0.1" },
 ];
 
 function CriteriaEditor({ c }: { c: CropCriteria }) {

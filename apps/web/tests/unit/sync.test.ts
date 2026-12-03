@@ -118,6 +118,31 @@ describe("offline outbox sync", () => {
     expect((await getDb().outbox.get("m2"))?.status).toBe("pending");
   });
 
+  it("replays queued batch edits as PATCH with their base version, and surfaces conflicts", async () => {
+    await enqueue({
+      id: "edit-1",
+      userId: USER,
+      kind: "update_batch",
+      method: "PATCH",
+      path: "/batches/b1",
+      body: { notes: "offline note", expected_updated_at: "2026-12-01T10:00:00Z" },
+      label: "MZ-1",
+    });
+    fetchMock.mockImplementationOnce(() => respond(409, { error: { code: "edit_conflict", message: "changed" } }));
+    const result = await processOutbox(USER);
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(url).toBe("/api/v1/batches/b1");
+    expect(init.method).toBe("PATCH");
+    expect(JSON.parse(init.body).expected_updated_at).toBe("2026-12-01T10:00:00Z");
+    expect(result.conflicts).toBe(1);
+    const [item] = await pendingItems(USER);
+    expect(item).toMatchObject({ status: "conflict", errorCode: "edit_conflict" });
+    // A conflict is not retried automatically (the user decides).
+    fetchMock.mockClear();
+    await processOutbox(USER);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
   it("only processes the current user's items", async () => {
     await enqueue({ id: "other", userId: "user-2", kind: "create_batch", path: "/batches", body: {}, label: "" });
     fetchMock.mockImplementation(() => respond(201));

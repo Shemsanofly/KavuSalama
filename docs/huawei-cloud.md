@@ -157,7 +157,67 @@ case of the signature headers (the API matches them case-insensitively), whether
 performs any URL verification handshake for HTTP push, and the MQTT host/port of your
 instance.
 
-## 8. Optional: ModelArts
+## 8. Huawei Cloud Message & SMS (alert SMS)
+
+1. Console → **Message & SMS** → *SMS Applications*: create an application (gives the
+   **access address**, **App Key**, **App Secret**).
+2. Create an **SMS signature** and an **SMS template** for international/Tanzania delivery and
+   get both approved. KavuSalama fills the template variables in this order:
+   `[alert title (owner's language), batch code (or device code), recommended action]`, each
+   cut to `KS_SMS_PARAM_MAX_LEN` characters. Example Kiswahili template:
+   `KavuSalama: ${1} (kundi ${2}). ${3}`
+3. Note the channel number (*sender*) and the template ID.
+4. API settings (keep the secret in your secrets store, not in git):
+   ```
+   KS_SMS_PROVIDER=huawei
+   KS_SMS_MIN_SEVERITY=CRITICAL
+   KS_HUAWEI_SMS_URL=https://<access address>
+   KS_HUAWEI_SMS_APP_KEY=...
+   KS_HUAWEI_SMS_APP_SECRET=...
+   KS_HUAWEI_SMS_SENDER=...
+   KS_HUAWEI_SMS_TEMPLATE_ID=...
+   KS_HUAWEI_SMS_STATUS_CALLBACK=   # optional
+   ```
+5. Farmers opt in under **Settings → Notifications** (a phone number is required).
+6. Verify: raise a critical alert with a real (non-simulated) reading and check the alert
+   page's *SMS* section (`SENT` with the provider message id, or `FAILED` with the error).
+
+Use `KS_SMS_PROVIDER=console` in development: messages are written to the API log instead.
+
+**Status:** request signing is implemented from the official documentation and unit-tested;
+it has not been sent through a real Huawei SMS application (no credentials here).
+
+## 9. ModelArts real-time service (batch insights)
+
+Deploy the insights model package from `ml/modelarts` (steps in [`ml/README.md`](../ml/README.md)),
+then set `KS_INSIGHTS_PROVIDER=modelarts`, `KS_MODELARTS_INSIGHTS_URL` and
+`KS_MODELARTS_APP_CODE` (or `KS_MODELARTS_AUTH_TOKEN`). `GET /health/ready` reports
+`insights: huawei_modelarts`, and the batch page shows the provider. If the service fails the
+built-in model answers and is labelled *fallback*.
+
+MindSpore calibration of drying speed (`ml/mindspore/train_drying_calibration.py`) runs in a
+ModelArts notebook/training job on data exported with
+`python -m app.cli export-training-data` (real, non-simulated data only).
+
+## 10. ModelArts Studio (MaaS) assistant (optional)
+
+1. ModelArts Studio console (**CN-Hong Kong** region) → *Real-time inference* → enable a
+   preset model service (e.g. `deepseek-v4.1-flash-1017` or `glm-5.3`) and create an
+   **API key**.
+2. API settings:
+   ```
+   KS_ASSISTANT_PROVIDER=maas
+   KS_MAAS_API_KEY=...
+   KS_MAAS_MODEL=deepseek-v4.1-flash-1017
+   # KS_MAAS_BASE_URL defaults to https://api-ap-southeast-1.modelarts-maas.com/openai/v1
+   ```
+3. The batch page shows the *AI assistant* card. Answers are labelled AI-generated; the rule
+   evaluation remains authoritative.
+
+Data sent to the model: batch code, crop, status, criterion, latest readings, rule
+evaluation, open alert titles and insights. No names, phone numbers or e-mail addresses.
+
+## 11. Spoilage-risk prediction
 
 See [`ai-roadmap.md`](ai-roadmap.md). `KS_AI_ENABLED` stays `false` until a validated model
 exists.

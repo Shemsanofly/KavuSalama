@@ -33,10 +33,17 @@ wet grain, second farmer); 36 h of history; live readings every 60 s. Open
 5. **Warning workflow (1.5 min).** Alerts → open *"Unyevu wa hewa uko juu kwa muda mrefu"*
    (humidity above 70 % for >12 h). Show explanation, recommended action, triggering
    measurement, rule version. Record a corrective action and press **Nimeona**
-   (acknowledge).
-6. **Manual measurement (1 min).** On a batch, *Ongeza kipimo* → 16.2 % with a calibrated
-   meter → immediate evaluation: "Endelea kukausha…". Then 13.1 % → "criterion met — one
-   measurement only; check other storage requirements".
+   (acknowledge). On **Vifaa / Devices** show the device indicator preview: red LED and
+   buzzer before, buzzer off after acknowledging; the ESP32 polls the same state. If SMS is
+   configured, show the *SMS* delivery row on the alert (Huawei Cloud Message & SMS).
+6. **Moisture assessment (1 min).** *Pima unyevu* → choose the drying batch → enter three
+   handheld-meter samples, e.g. 13.0, 13.2, 15.6 (Kett PM650) → the mean meets 13.5 % but one
+   sample does not → *"Unyevu unatofautiana kati ya sampuli"*: turn and mix, dry the wettest
+   part, re-sample. Then 13.1, 13.3, 13.2 → "criterion met — check other storage
+   requirements" (never "safe").
+   On the batch page show **Makadirio** (insights): equilibrium moisture of the store air and
+   the estimated hours until the criterion, with confidence and the "estimate" label.
+   Mention that the same model can run as a Huawei ModelArts real-time service.
 7. **Offline (1 min).** On the phone, switch on airplane mode: banner appears, cached data is
    labelled with its save time. Register a batch → *waiting to send*. Switch airplane mode
    off → it syncs automatically (or press *Tuma sasa*).

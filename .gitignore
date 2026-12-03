@@ -38,3 +38,4 @@ apps/web/test-results/
 !services/api/.env.docker
 backups/
 infrastructure/certs/
+ml/modelarts/model/drying_model.py

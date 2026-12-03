@@ -248,3 +248,23 @@ def test_full_evaluation_of_new_reading():
         "rule_version",
     ):
         assert key in as_dict
+
+
+class TestSampleSpread:
+    def test_even_samples_pass(self):
+        assert engine.evaluate_sample_spread(CRIT, [D("12.8"), D("13.1"), D("13.0")]) is None
+
+    def test_large_spread_flags_uneven_drying(self):
+        r = engine.evaluate_sample_spread(CRIT, [D("12.5"), D("13.0"), D("15.2")])
+        assert r.rule_code == "MOISTURE_UNEVEN" and r.raises_alert
+        assert r.params["spread"] == "2.7" and r.params["max"] == "15.2"
+        assert "Turn and mix" in r.recommended_action["en"]
+        assert "Geuza na changanya" in r.recommended_action["sw"]
+
+    def test_wet_pocket_hidden_by_average(self):
+        # mean 13.27 meets the criterion, the wettest sample (14.2) does not; spread 1.4 < 2.0
+        r = engine.evaluate_sample_spread(CRIT, [D("12.8"), D("12.8"), D("14.2")])
+        assert r is not None and "max sample" in r.triggering_condition
+
+    def test_single_sample_is_not_assessed(self):
+        assert engine.evaluate_sample_spread(CRIT, [D("16")]) is None

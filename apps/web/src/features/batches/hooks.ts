@@ -81,10 +81,43 @@ export function useCreateBatch() {
   });
 }
 
-export function useUpdateBatch(id: string) {
+export type UpdateOutcome = { kind: "updated"; batch: BatchDetail } | { kind: "queued"; id: string };
+
+/**
+ * Update a batch. `expected_updated_at` (the version the edit is based on) lets the server
+ * reject an edit that would overwrite someone else's change. Offline, the edit is queued and
+ * replayed later with the same version check.
+ */
+export function useUpdateBatch(id: string, opts: { label?: string } = {}) {
   const qc = useQueryClient();
+  const { user } = useSession();
   return useMutation({
-    mutationFn: (patch: Partial<BatchInput> & { status?: BatchStatus }) => api.patch<BatchDetail>(`/batches/${id}`, patch),
+    mutationFn: async (
+      patch: Partial<BatchInput> & { status?: BatchStatus; expected_updated_at?: string },
+    ): Promise<UpdateOutcome> => {
+      const queue = async () => {
+        const key = uuid();
+        await enqueue({
+          id: key,
+          userId: user!.id,
+          kind: "update_batch",
+          method: "PATCH",
+          path: `/batches/${id}`,
+          body: patch,
+          label: opts.label ?? id.slice(0, 8),
+          // keep causal order with an offline-created batch of the same id
+          dependsOn: id,
+        });
+        return { kind: "queued" as const, id: key };
+      };
+      if (typeof navigator !== "undefined" && !navigator.onLine && user) return queue();
+      try {
+        return { kind: "updated", batch: await api.patch<BatchDetail>(`/batches/${id}`, patch) };
+      } catch (err) {
+        if (isNetworkError(err) && user) return queue();
+        throw err;
+      }
+    },
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: ["batch", id] });
       void qc.invalidateQueries({ queryKey: ["batches"] });
@@ -104,6 +137,9 @@ export function useDeleteBatch() {
 export type ManualInput = {
   measured_at: string;
   grain_moisture_pct: number | null;
+  /** Handheld-meter assessment: 2-10 samples (then grain_moisture_pct must be null). */
+  samples?: number[];
+  meter_model?: string | null;
   temperature_c: number | null;
   relative_humidity_pct: number | null;
   moisture_method: "manual_entry" | "calibrated_meter";
@@ -121,7 +157,13 @@ export function useManualMeasurement(batchId: string, opts: { dependsOn?: string
       const eventId = uuid();
       const path = `/batches/${batchId}/measurements/manual`;
       const body = { event_id: eventId, ...input };
-      const label = opts.label ?? (input.grain_moisture_pct !== null ? `${input.grain_moisture_pct}%` : input.measured_at);
+      const label =
+        opts.label ??
+        (input.samples?.length
+          ? input.samples.map((s) => `${s}%`).join(" / ")
+          : input.grain_moisture_pct !== null
+            ? `${input.grain_moisture_pct}%`
+            : input.measured_at);
       const queue = async () => {
         await enqueue({ id: eventId, userId: user!.id, kind: "manual_measurement", path, body, label, dependsOn: opts.dependsOn });
         return { kind: "queued" as const, id: eventId };

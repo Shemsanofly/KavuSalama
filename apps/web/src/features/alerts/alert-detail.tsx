@@ -1,7 +1,7 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check, CheckCheck, Clock, MessageSquarePlus } from "lucide-react";
+import { Check, CheckCheck, Clock, MessageSquarePlus, MessageSquareText } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -131,6 +131,20 @@ export function AlertDetailPanel({ alertId }: { alertId: string }) {
             <span>{formatDateTime(m.measured_at, lang)}</span>
           </div>
         </section>
+      )}
+      {a.notifications.length > 0 && (
+        <ul className="space-y-1" data-testid="alert-notifications">
+          {a.notifications.map((n, i) => (
+            <li key={i} className="flex items-center gap-2 text-xs text-ink-muted">
+              <MessageSquareText className="size-3.5" aria-hidden />
+              {n.status === "SENT"
+                ? t("alerts.smsSent", { to: n.recipient_masked ?? "" })
+                : n.status === "PENDING"
+                  ? t("alerts.smsPending")
+                  : t("alerts.smsNotSent")}
+            </li>
+          ))}
+        </ul>
       )}
       <section className="space-y-2">
         <h3 className="text-xs font-semibold tracking-wide text-ink-subtle uppercase">{t("alerts.timeline")}</h3>

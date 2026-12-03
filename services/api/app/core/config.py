@@ -50,6 +50,7 @@ class Settings(BaseSettings):
     monitor_enabled: bool = True
     device_offline_minutes: int = 30
     clock_skew_tolerance_minutes: int = 10
+    device_status_poll_seconds: int = 60  # how often devices fetch their LED/OLED state
 
     # --- Huawei Cloud IoTDA data forwarding (HTTP push) -----------------------------------
     iotda_enabled: bool = False
@@ -60,10 +61,34 @@ class Settings(BaseSettings):
     iotda_signature_max_age_seconds: int = 300
     iotda_service_id: str = "GrainMonitor"
 
+    # --- Alert notifications: SMS via Huawei Cloud Message & SMS (MSGSMS) ---------------
+    sms_provider: Literal["disabled", "console", "huawei"] = "disabled"
+    sms_min_severity: Literal["WARNING", "CRITICAL"] = "CRITICAL"
+    sms_include_simulated: bool = False  # never spend SMS credit on simulator data by default
+    sms_param_max_len: int = 60  # per template variable; must fit your approved template
+    huawei_sms_url: str = ""  # application access address, e.g. https://smsapi.<region>...:443
+    huawei_sms_app_key: str = ""
+    huawei_sms_app_secret: str = ""
+    huawei_sms_sender: str = ""  # channel number ("from") of the SMS application
+    huawei_sms_template_id: str = ""
+    huawei_sms_status_callback: str = ""
+
     # --- Optional AI (Huawei ModelArts) ---------------------------------------------------
-    ai_enabled: bool = False
+    ai_enabled: bool = False  # spoilage-risk prediction: disabled until a validated model exists
     modelarts_endpoint: str = ""
     modelarts_timeout_seconds: float = 10.0
+    # Insights (equilibrium moisture + drying estimate): "local" or a ModelArts real-time service
+    insights_provider: Literal["local", "modelarts"] = "local"
+    modelarts_insights_url: str = ""  # service "API URL" from the ModelArts console
+    modelarts_app_code: str = ""  # APP authentication (X-Apig-AppCode), preferred
+    modelarts_auth_token: str = ""  # or a project-scoped IAM token (X-Auth-Token, 24 h)
+    # Optional assistant on Huawei ModelArts Studio (MaaS), OpenAI-compatible API
+    assistant_provider: Literal["disabled", "maas"] = "disabled"
+    maas_base_url: str = "https://api-ap-southeast-1.modelarts-maas.com/openai/v1"
+    maas_api_key: str = ""
+    maas_model: str = "deepseek-v4.1-flash-1017"
+    maas_timeout_seconds: float = 20.0
+    rate_limit_assistant_per_minute: int = 6
 
     # --- Bootstrap ------------------------------------------------------------------------
     bootstrap_admin_email: str = ""
@@ -97,6 +122,16 @@ class Settings(BaseSettings):
             problems.append("KS_COOKIE_SECURE must be true in production (HTTPS only)")
         if self.iotda_enabled and not (16 <= len(self.iotda_push_token) <= 32):
             problems.append("KS_IOTDA_PUSH_TOKEN must be 16-32 letters/digits when IoTDA is on")
+        if self.sms_provider == "huawei" and not all(
+            [
+                self.huawei_sms_url,
+                self.huawei_sms_app_key,
+                self.huawei_sms_app_secret,
+                self.huawei_sms_sender,
+                self.huawei_sms_template_id,
+            ]
+        ):
+            problems.append("KS_HUAWEI_SMS_* settings are required when KS_SMS_PROVIDER=huawei")
         if problems:
             raise RuntimeError("Unsafe production configuration: " + "; ".join(problems))
 

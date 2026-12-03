@@ -6,7 +6,7 @@ from sqlalchemy import case, func, select
 
 from app.api.deps import CurrentUser, DbSession
 from app.core.errors import forbidden, not_found
-from app.models import Alert, Device, GrainBatch, Measurement
+from app.models import Alert, Device, GrainBatch, Measurement, Notification
 from app.models.enums import AlertSeverity, AlertStatus, Role
 from app.repositories.access import visible_alerts
 from app.schemas.common import Page
@@ -118,6 +118,11 @@ def get_alert(alert_id: uuid.UUID, user: CurrentUser, db: DbSession):
             )
             for a in alert.actions
         ],
+        notifications=db.scalars(
+            select(Notification)
+            .where(Notification.alert_id == alert.id)
+            .order_by(Notification.created_at)
+        ).all(),
         triggering_measurement=(
             MeasurementOut.model_validate(measurement).model_dump(mode="json")
             if measurement

@@ -62,6 +62,7 @@ class Criteria:
     humidity_exposure_hours: Decimal
     stale_after_minutes: int
     max_storage_temp_c: Decimal | None = None
+    moisture_sample_spread_pct: Decimal = Decimal("2.0")
     version: int = 1
 
 
@@ -216,6 +217,40 @@ def evaluate_moisture(
         f"grain_moisture_pct={params['value']} <= criterion {params['limit']}",
         params,
         raises_alert=False,
+    )
+
+
+def evaluate_sample_spread(criteria: Criteria, samples: Sequence[Decimal]) -> RuleResult | None:
+    """Uneven drying: samples of one assessment differ too much, or the average meets the
+    criterion while the wettest sample does not (a wet pocket hidden by the average)."""
+    valid = [s for s in samples if s is not None]
+    if len(valid) < 2:
+        return None
+    lo, hi = min(valid), max(valid)
+    mean = sum(valid) / len(valid)
+    spread = hi - lo
+    hidden_wet = mean <= criteria.max_storage_moisture_pct < hi
+    if spread <= criteria.moisture_sample_spread_pct and not hidden_wet:
+        return None
+    params = {
+        "count": len(valid),
+        "min": _fmt(lo),
+        "max": _fmt(hi),
+        "mean": _fmt(mean),
+        "spread": _fmt(spread),
+        "limit": _fmt(criteria.max_storage_moisture_pct),
+    }
+    reason = (
+        f"sample spread {params['spread']} > {_fmt(criteria.moisture_sample_spread_pct)}"
+        if spread > criteria.moisture_sample_spread_pct
+        else f"max sample {params['max']} > criterion {params['limit']} >= mean {params['mean']}"
+    )
+    return _result(
+        "MOISTURE_UNEVEN",
+        EvaluationStatus.CONTINUE_DRYING,
+        AlertSeverity.WARNING,
+        reason,
+        params,
     )
 
 

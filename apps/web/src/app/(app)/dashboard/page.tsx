@@ -3,6 +3,7 @@
 import {
   Activity,
   Bell,
+  ClipboardCheck,
   Cpu,
   Droplets,
   Package,
@@ -101,12 +102,20 @@ export default function DashboardPage() {
         description={t("dashboard.subtitle")}
         actions={
           canCreate && (
-            <Button asChild>
-              <Link href="/batches/new">
-                <Plus aria-hidden />
-                {t("batches.new")}
-              </Link>
-            </Button>
+            <>
+              <Button variant="outline" asChild>
+                <Link href="/assessment">
+                  <ClipboardCheck aria-hidden />
+                  {t("assessment.openAssessment")}
+                </Link>
+              </Button>
+              <Button asChild>
+                <Link href="/batches/new">
+                  <Plus aria-hidden />
+                  {t("batches.new")}
+                </Link>
+              </Button>
+            </>
           )
         }
       />

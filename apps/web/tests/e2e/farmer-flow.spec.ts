@@ -193,3 +193,21 @@ test("new farmer registers through the two-step form @mobile", async ({ page }) 
   await page.getByRole("button", { name: "Ingia" }).click();
   await expect(page).toHaveURL(/\/dashboard/);
 });
+
+test("moisture assessment with a handheld meter flags uneven drying", async ({ page }) => {
+  const farmer = await registerFarmer();
+  await login(page, farmer.email);
+  const batchId = await createBatch(page, "Ghala la tathmini E2E");
+  await page.goto(`/assessment?batch=${batchId}`);
+  await expect(page.getByRole("heading", { name: "Tathmini ya unyevu wa nafaka" })).toBeVisible();
+  await page.getByLabel(/Sampuli 1/).fill("12.6");
+  await page.getByLabel(/Sampuli 2/).fill("13.0");
+  await page.getByLabel(/Sampuli 3/).fill("15.4");
+  await expect(page.getByTestId("sample-summary")).toContainText("13.7%"); // live average preview
+  await page.getByRole("button", { name: "Hifadhi tathmini" }).click();
+  const result = page.getByTestId("assessment-result");
+  await expect(result).toContainText("Unyevu unatofautiana kati ya sampuli");
+  await expect(result).toContainText("Endelea kukausha nafaka");
+  await page.goto("/alerts");
+  await expect(page.getByTestId("alert-item").filter({ hasText: "Unyevu unatofautiana" })).toBeVisible();
+});

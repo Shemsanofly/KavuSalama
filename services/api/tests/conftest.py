@@ -35,7 +35,9 @@ from app.models import User  # noqa: E402
 from app.models.enums import Role  # noqa: E402
 
 PASSWORD = "Test-password-123"
+SEED_SOURCE: str = ""  # crop_criteria.source_reference as seeded by the migrations
 TABLES = [
+    "notifications",
     "alert_actions",
     "alerts",
     "measurements",
@@ -59,6 +61,9 @@ def migrated_db():
     cfg.set_main_option("script_location", os.path.join(os.path.dirname(__file__), "..", "alembic"))
     cfg.set_main_option("sqlalchemy.url", TEST_DB)
     command.upgrade(cfg, "head")
+    global SEED_SOURCE
+    with engine.connect() as conn:
+        SEED_SOURCE = conn.scalar(text("SELECT source_reference FROM crop_criteria LIMIT 1"))
     yield
 
 
@@ -74,8 +79,10 @@ def clean_db():
             text(
                 "UPDATE crop_criteria SET max_storage_moisture_pct=13.5, moisture_valid_min_pct=6, "
                 "moisture_valid_max_pct=35, humidity_warning_pct=70, humidity_exposure_hours=12, "
-                "max_storage_temp_c=NULL, stale_after_minutes=180, is_validated=false, version=1"
-            )
+                "max_storage_temp_c=NULL, stale_after_minutes=180, moisture_sample_spread_pct=2.0, "
+                "is_validated=false, version=1, source_reference=:src"
+            ),
+            {"src": SEED_SOURCE},
         )
     limiter.reset()
 

@@ -43,8 +43,19 @@ class AlertOut(ORMModel):
     resolved_at: datetime | None
 
 
+class NotificationOut(ORMModel):
+    channel: str
+    status: str
+    provider: str | None
+    recipient_masked: str | None
+    error: str | None
+    created_at: datetime
+    sent_at: datetime | None
+
+
 class AlertDetailOut(AlertOut):
     actions: list[AlertActionOut] = []
+    notifications: list[NotificationOut] = []
     triggering_measurement: dict | None = None
 
 
@@ -130,6 +141,7 @@ class CropCriteriaOut(ORMModel):
     humidity_exposure_hours: Decimal
     max_storage_temp_c: Decimal | None
     stale_after_minutes: int
+    moisture_sample_spread_pct: Decimal
     source_reference: str
     notes: str | None
     is_validated: bool
@@ -146,6 +158,7 @@ class CropCriteriaUpdateIn(BaseModel):
     max_storage_temp_c: Decimal | None = Field(default=None, gt=-20, lt=80)
     clear_max_storage_temp: bool = False
     stale_after_minutes: int | None = Field(default=None, gt=0, le=10080)
+    moisture_sample_spread_pct: Decimal | None = Field(default=None, gt=0, le=20)
     source_reference: str | None = Field(default=None, min_length=10, max_length=4000)
     notes: str | None = Field(default=None, max_length=4000)
     is_validated: bool | None = None
@@ -161,6 +174,7 @@ class CropCriteriaUpdateIn(BaseModel):
                 "humidity_warning_pct",
                 "humidity_exposure_hours",
                 "max_storage_temp_c",
+                "moisture_sample_spread_pct",
             )
         )
         if changes_values and not self.source_reference:

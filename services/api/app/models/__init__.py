@@ -4,6 +4,7 @@ from app.models.batch import BatchShare, GrainBatch, Inspection
 from app.models.criteria import CropCriteria
 from app.models.device import Device, DeviceAssignment
 from app.models.measurement import Measurement
+from app.models.notification import Notification
 from app.models.user import FarmerProfile, PasswordResetToken, User
 
 __all__ = [
@@ -18,6 +19,7 @@ __all__ = [
     "GrainBatch",
     "Inspection",
     "Measurement",
+    "Notification",
     "PasswordResetToken",
     "User",
 ]

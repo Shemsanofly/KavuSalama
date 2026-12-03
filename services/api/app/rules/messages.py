@@ -63,6 +63,26 @@ MESSAGES: dict[str, dict[str, dict[str, str]]] = {
             "to the correct crop.",
         },
     },
+    "MOISTURE_UNEVEN": {
+        "title": {
+            "sw": "Unyevu unatofautiana kati ya sampuli",
+            "en": "Grain moisture varies between samples",
+        },
+        "explanation": {
+            "sw": "Sampuli {count} zilipimwa: chini {min}%, juu {max}%, wastani {mean}% "
+            "(kigezo {limit}%). Tofauti hii inaonyesha baadhi ya sehemu za mzigo bado zina "
+            "unyevu zaidi kuliko nyingine.",
+            "en": "{count} samples were measured: lowest {min}%, highest {max}%, average {mean}% "
+            "(criterion {limit}%). This difference shows that parts of the batch are still "
+            "wetter than others.",
+        },
+        "action": {
+            "sw": "Geuza na changanya nafaka, kausha zaidi sehemu zenye unyevu, kisha pima "
+            "sampuli tena kutoka sehemu tofauti za mzigo.",
+            "en": "Turn and mix the grain, dry the wetter portions further, then sample again "
+            "from different parts of the batch.",
+        },
+    },
     "HUMIDITY_PROLONGED": {
         "title": {
             "sw": "Unyevu wa hewa uko juu kwa muda mrefu",

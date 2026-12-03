@@ -1,7 +1,7 @@
 "use client";
 
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { ArrowRight, BarChart3, Gauge, Pencil, ShieldAlert, Trash2, UserPlus, X } from "lucide-react";
+import { ArrowRight, BarChart3, ClipboardCheck, Gauge, Pencil, ShieldAlert, Trash2, UserPlus, X } from "lucide-react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useState } from "react";
@@ -34,6 +34,8 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useBatch, useDeleteBatch, useInspections, useMeasurements, useUpdateBatch } from "@/features/batches/hooks";
 import { ManualMeasurementDialog } from "@/features/batches/manual-measurement-dialog";
 import { MeasurementsTable } from "@/features/batches/measurements-table";
+import { AssistantCard } from "@/features/insights/assistant-card";
+import { InsightsCard } from "@/features/insights/insights-card";
 import { api, ApiError } from "@/lib/api/client";
 import type { BatchDetail } from "@/lib/api/types";
 import { formatDate, formatDateTime, formatPct, formatTemp } from "@/lib/format";
@@ -135,7 +137,7 @@ function LatestCard({ batch }: { batch: BatchDetail }) {
 
 function StatusCard({ batch }: { batch: BatchDetail }) {
   const { t, tx } = useI18n();
-  const update = useUpdateBatch(batch.id);
+  const update = useUpdateBatch(batch.id, { label: batch.batch_code });
   if (!batch.can_edit || batch.allowed_transitions.length === 0) return null;
   return (
     <Card>
@@ -152,8 +154,9 @@ function StatusCard({ batch }: { batch: BatchDetail }) {
             loading={update.isPending && update.variables?.status === s}
             onClick={async () => {
               try {
-                await update.mutateAsync({ status: s });
-                toast.success(t("batches.statusChanged"));
+                const outcome = await update.mutateAsync({ status: s, expected_updated_at: batch.updated_at });
+                if (outcome.kind === "queued") toast.info(t("offline.savedOffline"));
+                else toast.success(t("batches.statusChanged"));
               } catch (err) {
                 toast.error(err instanceof ApiError ? err.message : t("common.unknownError"));
               }
@@ -363,6 +366,12 @@ export default function BatchDetailPage() {
                     {t("common.edit")}
                   </Link>
                 </Button>
+                <Button variant="outline" size="sm" asChild>
+                  <Link href={`/assessment?batch=${batch.id}`}>
+                    <ClipboardCheck aria-hidden />
+                    {t("assessment.openAssessment")}
+                  </Link>
+                </Button>
                 <ManualMeasurementDialog batchId={batch.id} />
               </>
             )}
@@ -395,6 +404,8 @@ export default function BatchDetailPage() {
             <EvaluationCard batch={batch} />
             <LatestCard batch={batch} />
           </div>
+          {batch.status !== "CLOSED" && <InsightsCard batchId={batch.id} />}
+          <AssistantCard batchId={batch.id} />
           <StatusCard batch={batch} />
           <Card>
             <CardContent className="pt-4 sm:pt-5">

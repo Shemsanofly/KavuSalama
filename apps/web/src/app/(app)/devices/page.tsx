@@ -15,6 +15,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Field } from "@/components/ui/field";
 import { Input, Select, Textarea } from "@/components/ui/input";
 import { useBatches } from "@/features/batches/hooks";
+import { DeviceIndicatorPreview } from "@/features/devices/device-indicator";
 import { api, ApiError } from "@/lib/api/client";
 import type { Device, DeviceCredentials, Page, User } from "@/lib/api/types";
 import { useI18n } from "@/lib/i18n";
@@ -277,6 +278,9 @@ export default function DevicesPage() {
                   </dd>
                 </div>
               </dl>
+              <div className="mt-3">
+                <DeviceIndicatorPreview deviceId={d.id} compact />
+              </div>
               <div className="mt-4 flex flex-wrap gap-2 border-t border-line pt-3">
                 <Button size="sm" variant="secondary" onClick={() => setPairing(d)}>
                   <Link2 aria-hidden />

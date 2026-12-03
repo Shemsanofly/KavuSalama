@@ -56,7 +56,9 @@ export function SyncIndicator({ className }: { className?: string }) {
                     <p className="font-medium">{tx(`offline.kind_${item.kind}`, { label: item.label })}</p>
                     <p className="text-xs text-ink-subtle">{formatDateTime(new Date(item.createdAt), lang)}</p>
                     {item.lastError && item.status !== "pending" && (
-                      <p className="text-xs text-danger">{item.lastError}</p>
+                      <p className="text-xs text-danger">
+                        {item.errorCode === "edit_conflict" ? t("offline.editConflict") : item.lastError}
+                      </p>
                     )}
                   </div>
                   <div className="flex shrink-0 flex-col items-end gap-1.5">

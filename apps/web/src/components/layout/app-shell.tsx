@@ -3,6 +3,7 @@
 import { useQuery } from "@tanstack/react-query";
 import {
   Bell,
+  ClipboardCheck,
   ClipboardList,
   Cpu,
   FileBarChart,
@@ -30,12 +31,14 @@ import { useSession } from "@/lib/session";
 import { cn } from "@/lib/utils";
 import { OfflineBanner, SyncIndicator } from "./sync-indicator";
 
-type NavItem = { href: string; label: TKey; icon: typeof Gauge; roles: Role[]; mobile?: boolean };
+/** `mobile`: show in the phone bottom bar (true = every role in `roles`, or only the listed roles). */
+type NavItem = { href: string; label: TKey; icon: typeof Gauge; roles: Role[]; mobile?: boolean | Role[]; mobileLabel?: TKey };
 
 const NAV: NavItem[] = [
   { href: "/dashboard", label: "nav.dashboard", icon: LayoutDashboard, roles: ["FARMER", "ADMIN", "OFFICER"], mobile: true },
   { href: "/batches", label: "nav.batches", icon: Wheat, roles: ["FARMER", "OFFICER", "ADMIN"], mobile: true },
-  { href: "/monitoring", label: "nav.monitoring", icon: Gauge, roles: ["FARMER", "OFFICER", "ADMIN"], mobile: true },
+  { href: "/assessment", label: "nav.assessment", icon: ClipboardCheck, roles: ["FARMER", "ADMIN"], mobile: true, mobileLabel: "nav.assessmentShort" },
+  { href: "/monitoring", label: "nav.monitoring", icon: Gauge, roles: ["FARMER", "OFFICER", "ADMIN"], mobile: ["OFFICER"] },
   { href: "/alerts", label: "nav.alerts", icon: Bell, roles: ["FARMER", "OFFICER", "ADMIN"], mobile: true },
   { href: "/reports", label: "nav.reports", icon: FileBarChart, roles: ["FARMER", "OFFICER", "ADMIN"] },
   { href: "/devices", label: "nav.devices", icon: Cpu, roles: ["FARMER", "ADMIN"] },
@@ -202,7 +205,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     );
   }
 
-  const mobileItems = NAV.filter((n) => n.mobile && n.roles.includes(user.role));
+  // 4 shortcuts + "More" on phones: farmers get "Measure", officers get Monitoring.
+  const mobileItems = NAV.filter(
+    (n) => n.roles.includes(user.role) && (n.mobile === true || (Array.isArray(n.mobile) && n.mobile.includes(user.role))),
+  );
 
   return (
     <div className="min-h-dvh lg:pl-64">
@@ -258,7 +264,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               className={cn("relative flex flex-col items-center gap-0.5 py-2 text-[11px] font-medium", active ? "text-primary" : "text-ink-subtle")}
             >
               <Icon className="size-5" aria-hidden />
-              <span className="max-w-full truncate px-1">{t(item.label)}</span>
+              <span className="max-w-full truncate px-1">{t(item.mobileLabel ?? item.label)}</span>
               {item.href === "/alerts" && alertCount ? (
                 <span className="absolute top-1 right-[calc(50%-18px)] rounded-full bg-danger px-1 text-[10px] font-bold text-white">{alertCount}</span>
               ) : null}

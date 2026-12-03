@@ -107,6 +107,34 @@ export interface BatchDetail extends Batch {
   can_edit: boolean;
 }
 
+export interface BatchInsights {
+  provider: "local" | "huawei_modelarts" | "local_fallback";
+  model_version: string;
+  criterion_pct: number;
+  equilibrium: {
+    available: boolean;
+    emc_pct: number | null;
+    temperature_c: number | null;
+    relative_humidity_pct: number | null;
+    window_hours: number | null;
+    relation: "rewetting" | "drying" | "near_criterion" | null;
+    reason: string | null;
+  };
+  drying_forecast: {
+    status: "forecast" | "already_met" | "not_reachable" | "insufficient_data";
+    hours_to_criterion: number | null;
+    eta: string | null;
+    confidence: "high" | "medium" | "low" | null;
+    points: number;
+    r2: number | null;
+    rate_per_hour: number | null;
+    latest_moisture_pct: number | null;
+    reason: string | null;
+  };
+  generated_at: string;
+  disclaimer: Bilingual;
+}
+
 export interface Measurement {
   id: string;
   event_id: string;
@@ -134,6 +162,7 @@ export interface IngestResult {
   is_simulated: boolean;
   evaluations: (RuleEvaluation & { rule_code: string; raises_alert: boolean })[];
   alerts_raised: string[];
+  assessment: { count: number; mean: Decimal; min: Decimal; max: Decimal; spread: Decimal } | null;
 }
 
 export interface Alert {
@@ -169,8 +198,25 @@ export interface AlertAction {
   created_at: string;
 }
 
+export interface NotificationChannels {
+  in_app: { available: boolean };
+  sms: { available: boolean; provider: "disabled" | "console" | "huawei"; min_severity: Severity };
+  email: { available: boolean };
+}
+
+export interface AlertNotification {
+  channel: string;
+  status: "PENDING" | "SENT" | "FAILED" | "SKIPPED";
+  provider: string | null;
+  recipient_masked: string | null;
+  error: string | null;
+  created_at: string;
+  sent_at: string | null;
+}
+
 export interface AlertDetail extends Alert {
   actions: AlertAction[];
+  notifications: AlertNotification[];
   triggering_measurement: Measurement | null;
 }
 
@@ -195,6 +241,22 @@ export interface Device {
   assigned_batch_code: string | null;
   notes: string | null;
   created_at: string;
+}
+
+export interface DeviceIndicator {
+  device_code: string;
+  batch_id: string | null;
+  batch_code: string | null;
+  indicator: "green" | "yellow" | "red" | "off";
+  buzzer: boolean;
+  monitoring_status: MonitoringStatus | null;
+  open_alerts: number;
+  unacknowledged_alerts: number;
+  display_lines: string[];
+  language: Lang;
+  latest_moisture_pct: number | null;
+  poll_interval_s: number;
+  server_time: string;
 }
 
 export interface DeviceCredentials {
@@ -226,6 +288,7 @@ export interface CropCriteria {
   humidity_exposure_hours: Decimal;
   max_storage_temp_c: Decimal | null;
   stale_after_minutes: number;
+  moisture_sample_spread_pct: Decimal;
   source_reference: string;
   notes: string | null;
   is_validated: boolean;

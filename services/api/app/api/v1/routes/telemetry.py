@@ -1,8 +1,9 @@
 """Authenticated telemetry ingestion interfaces (never public / anonymous)."""
 
 import json
+from datetime import UTC, datetime
 
-from fastapi import APIRouter, Request, Response, status
+from fastapi import APIRouter, BackgroundTasks, Request, Response, status
 from pydantic import ValidationError
 from sqlalchemy import select
 
@@ -15,7 +16,9 @@ from app.integrations.huawei_iotda import adapter as iotda
 from app.models import Device
 from app.models.enums import MeasurementSource
 from app.schemas.measurement import IngestResultOut, TelemetryIn
-from app.services import telemetry
+from app.services import alerts as alert_service
+from app.services import notifications, telemetry
+from app.services.indicator import DeviceIndicatorOut, compute_indicator
 
 router = APIRouter(tags=["telemetry"])
 log = get_logger(__name__)
@@ -27,7 +30,13 @@ log = get_logger(__name__)
     status_code=status.HTTP_201_CREATED,
     summary="Direct device ingestion (HTTPS + per-device X-Device-Key)",
 )
-def ingest(payload: TelemetryIn, device: AuthenticatedDevice, response: Response, db: DbSession):
+def ingest(
+    payload: TelemetryIn,
+    device: AuthenticatedDevice,
+    response: Response,
+    db: DbSession,
+    background: BackgroundTasks,
+):
     s = get_settings()
     if not limiter.hit(f"telemetry:{device.id}", s.rate_limit_telemetry_per_minute):
         raise AppError(429, "rate_limited", "Too many measurements from this device")
@@ -47,16 +56,38 @@ def ingest(payload: TelemetryIn, device: AuthenticatedDevice, response: Response
         raw=json.loads(payload.model_dump_json()),
     )
     result = telemetry.ingest_device_observation(db, device, obs, MeasurementSource.DEVICE)
+    if result.alerts_raised:
+        background.add_task(notifications.dispatch_in_background)
     if result.status == "duplicate":
         response.status_code = status.HTTP_200_OK
     return result
+
+
+@router.get(
+    "/telemetry/device-status",
+    response_model=DeviceIndicatorOut,
+    summary="Device fetches its LED / buzzer / OLED state (X-Device-Key)",
+)
+def device_status(device: AuthenticatedDevice, db: DbSession):
+    """Cloud-to-device feedback: lets a manual meter reading or an alert entered in the app
+    light the device's LEDs, and lets acknowledging the alert in the app silence the buzzer.
+    Polling also counts as a heartbeat for connection status."""
+    s = get_settings()
+    if not limiter.hit(f"device-status:{device.id}", s.rate_limit_telemetry_per_minute):
+        raise AppError(429, "rate_limited", "Too many status requests from this device")
+    device.last_seen_at = datetime.now(UTC)
+    device.offline_alerted_at = None
+    alert_service.clear_conditions(db, ["DEVICE_OFFLINE"], batch_id=None, device_id=device.id)
+    out = compute_indicator(db, device)
+    db.commit()
+    return out
 
 
 @router.post(
     "/integrations/huawei-iotda/push",
     summary="Huawei IoTDA data forwarding target (device.property / report)",
 )
-async def iotda_push(request: Request, db: DbSession):
+async def iotda_push(request: Request, db: DbSession, background: BackgroundTasks):
     """Receives IoTDA HTTP(S) push messages.
 
     Authentication failures return 401. Messages that are authentic but cannot be stored
@@ -102,6 +133,8 @@ async def iotda_push(request: Request, db: DbSession):
                 battery_pct=obs.battery_pct,
             )
             r = telemetry.ingest_device_observation(db, device, obs, MeasurementSource.IOTDA)
+            if r.alerts_raised:
+                background.add_task(notifications.dispatch_in_background)
             results.append({"event_id": obs.event_id, "outcome": r.status})
         except ValidationError:
             results.append(

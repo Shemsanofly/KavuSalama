@@ -3,7 +3,7 @@ from datetime import datetime
 from decimal import Decimal
 from typing import Annotated
 
-from pydantic import AwareDatetime, BaseModel, Field
+from pydantic import AwareDatetime, BaseModel, Field, model_validator
 
 from app.models.enums import MeasurementSource, MoistureMethod, QualityStatus
 from app.schemas.common import ORMModel
@@ -42,6 +42,16 @@ class ManualMeasurementIn(BaseModel):
     relative_humidity_pct: Pct | None = None
     moisture_method: MoistureMethod = MoistureMethod.MANUAL_ENTRY
     note: str | None = Field(default=None, max_length=1000)
+    # Moisture assessment with a handheld meter: several samples from different points of the
+    # batch. The average is stored as grain_moisture_pct; the samples are kept for traceability.
+    samples: list[Pct] | None = Field(default=None, min_length=2, max_length=10)
+    meter_model: str | None = Field(default=None, max_length=60)
+
+    @model_validator(mode="after")
+    def _samples_or_value(self) -> "ManualMeasurementIn":
+        if self.samples and self.grain_moisture_pct is not None:
+            raise ValueError("Provide either grain_moisture_pct or samples, not both")
+        return self
 
 
 class MeasurementOut(ORMModel):
@@ -83,3 +93,4 @@ class IngestResultOut(BaseModel):
     is_simulated: bool
     evaluations: list[RuleResultOut] = []
     alerts_raised: list[uuid.UUID] = []
+    assessment: dict | None = None  # {count, mean, min, max, spread} for multi-sample entries

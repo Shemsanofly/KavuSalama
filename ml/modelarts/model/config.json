@@ -1,0 +1,39 @@
+{
+  "model_algorithm": "predict_analysis",
+  "model_type": "MindSpore",
+  "apis": [
+    {
+      "url": "/",
+      "method": "post",
+      "request": {
+        "Content-type": "application/json",
+        "data": {
+          "type": "object",
+          "properties": {
+            "data": {
+              "type": "object",
+              "properties": {
+                "now": { "type": "string" },
+                "criterion_pct": { "type": "number" },
+                "moisture": { "type": "array" },
+                "environment": { "type": "array" }
+              },
+              "required": ["now", "criterion_pct"]
+            }
+          }
+        }
+      },
+      "response": {
+        "Content-type": "application/json",
+        "data": {
+          "type": "object",
+          "properties": {
+            "model_version": { "type": "string" },
+            "equilibrium": { "type": "object" },
+            "drying_forecast": { "type": "object" }
+          }
+        }
+      }
+    }
+  ]
+}
